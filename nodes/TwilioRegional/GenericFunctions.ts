@@ -10,6 +10,8 @@ import type {
 } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 
+import { formatInTimeZone, parseTwilioDate } from './DateFunctions';
+
 export const CREDENTIAL_NAME = 'twilioRegionalApi';
 
 export type TwilioRegion = 'us1' | 'ie1' | 'au1';
@@ -120,7 +122,8 @@ const MAX_PAGE_SIZE = 1000;
 /**
  * Reads a list resource page by page and returns the entries found under
  * `propertyName` (e.g. "messages"). Follows `next_page_uri` until there are
- * no more pages or `limit` entries have been collected.
+ * no more pages or `limit` entries have been collected. `keep` drops entries
+ * the API cannot filter itself; `limit` counts only the entries kept.
  */
 export async function twilioApiRequestAllItems(
 	this: RequestContext,
@@ -128,15 +131,19 @@ export async function twilioApiRequestAllItems(
 	endpoint: string,
 	qs: IDataObject = {},
 	limit?: number,
+	keep?: (item: IDataObject) => boolean,
 ): Promise<IDataObject[]> {
 	const credentials = await this.getCredentials<TwilioRegionalCredentials>(CREDENTIAL_NAME);
-	const pageSize = limit !== undefined ? Math.min(Math.max(limit, 1), MAX_PAGE_SIZE) : MAX_PAGE_SIZE;
+	// With a filter applied here, a page of `limit` entries may hold fewer matches.
+	const pageSize =
+		limit !== undefined && !keep ? Math.min(Math.max(limit, 1), MAX_PAGE_SIZE) : MAX_PAGE_SIZE;
 	const items: IDataObject[] = [];
 
 	let response = await twilioApiRequest.call(this, 'GET', endpoint, {}, { ...qs, PageSize: pageSize });
 
 	for (;;) {
-		items.push(...((response[propertyName] as IDataObject[] | undefined) ?? []));
+		const page = (response[propertyName] as IDataObject[] | undefined) ?? [];
+		items.push(...(keep ? page.filter(keep) : page));
 
 		if (limit !== undefined && items.length >= limit) return items.slice(0, limit);
 
@@ -309,24 +316,18 @@ const SIMPLE_MESSAGE_KEYS = [
 	'date_sent',
 ] as const;
 
-/** The fields of a Message resource most workflows need. */
-export function simplifyMessage(message: IDataObject): IDataObject {
+const DATE_KEYS = new Set<string>(['date_created', 'date_sent']);
+
+/**
+ * The fields of a Message resource most workflows need. With `timeZone`, the
+ * dates are given as ISO 8601 in that time zone instead of Twilio's UTC format.
+ */
+export function simplifyMessage(message: IDataObject, timeZone?: string): IDataObject {
 	const simple: IDataObject = {};
 	for (const key of SIMPLE_MESSAGE_KEYS) {
-		if (key in message) simple[key] = message[key];
+		if (!(key in message)) continue;
+		const date = timeZone && DATE_KEYS.has(key) ? parseTwilioDate(message[key]) : undefined;
+		simple[key] = date && timeZone ? formatInTimeZone(date, timeZone) : message[key];
 	}
 	return simple;
-}
-
-/** Formats a date for Twilio's DateSent filters: a full UTC timestamp, or only the day. */
-export function formatTwilioDate(value: string, dayOnly = false): string {
-	// Keep the day as entered: converting it to UTC first could move it.
-	const day = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0];
-	if (dayOnly && day) return day;
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) {
-		throw new Error(`"${value}" is not a valid date`);
-	}
-	const iso = date.toISOString();
-	return dayOnly ? iso.slice(0, 10) : `${iso.slice(0, 19)}Z`;
 }

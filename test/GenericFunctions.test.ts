@@ -12,7 +12,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	computeTwilioSignature,
 	encodeFormBody,
-	formatTwilioDate,
 	getApiBaseUrl,
 	getSigningToken,
 	getTwilioErrorCode,
@@ -270,9 +269,36 @@ describe('Phase 1 helpers', () => {
 		});
 	});
 
-	it('formats dates for the DateSent filters', () => {
-		expect(formatTwilioDate('2026-12-12T23:30:00', true)).toBe('2026-12-12');
-		expect(formatTwilioDate('2026-12-01T08:30:00.000Z')).toBe('2026-12-01T08:30:00Z');
-		expect(() => formatTwilioDate('kein Datum')).toThrow('is not a valid date');
+	it('gives simplified dates in the workflow time zone', () => {
+		const message = { sid: 'SM1', date_sent: 'Sat, 12 Dec 2026 13:56:15 +0000', date_created: null };
+		expect(simplifyMessage(message, 'Europe/Berlin')).toEqual({
+			sid: 'SM1',
+			date_sent: '2026-12-12T14:56:15+01:00',
+			date_created: null,
+		});
+		expect(simplifyMessage(message)).toEqual(message);
+	});
+});
+
+describe('twilioApiRequestAllItems with a filter', () => {
+	it('reads full pages and counts only the kept entries', async () => {
+		const nextPage = `/2010-04-01/Accounts/${ACCOUNT_SID}/Messages.json?Page=1&PageToken=PA1`;
+		const { context, httpRequestWithAuthentication, requestAt } = mockContext([
+			{ messages: [{ sid: 'SM1', ok: false }, { sid: 'SM2', ok: true }], next_page_uri: nextPage },
+			{ messages: [{ sid: 'SM3', ok: true }, { sid: 'SM4', ok: true }], next_page_uri: null },
+		]);
+
+		const items = await twilioApiRequestAllItems.call(
+			context,
+			'messages',
+			'/Messages.json',
+			{},
+			2,
+			(item) => item.ok === true,
+		);
+
+		expect(items.map((item) => item.sid)).toEqual(['SM2', 'SM3']);
+		expect(httpRequestWithAuthentication).toHaveBeenCalledTimes(2);
+		expect(requestAt(0).qs).toEqual({ PageSize: 1000 });
 	});
 });

@@ -48,6 +48,7 @@ function run({ params, responses = [], region = 'ie1', continueOnFail = false }:
 		getCredentials: async () => ({ authType: 'apiKey', accountSid: ACCOUNT_SID, region }),
 		getNode: () => ({ name: 'Twilio Regional', type: 'twilioRegional', typeVersion: 1 }),
 		continueOnFail: () => continueOnFail,
+		getTimezone: () => 'Europe/Berlin',
 		helpers: { httpRequestWithAuthentication },
 	} as unknown as IExecuteFunctions;
 
@@ -138,7 +139,11 @@ describe('SMS → Get', () => {
 		expect(requestAt(0).method).toBe('GET');
 		expect(requestAt(0).url).toBe(`${BASE}/Messages/${MESSAGE_SID}.json`);
 		expect(items[0].json).not.toHaveProperty('uri');
-		expect(items[0].json).toMatchObject({ sid: MESSAGE_SID, status: 'delivered' });
+		expect(items[0].json).toMatchObject({
+			sid: MESSAGE_SID,
+			status: 'delivered',
+			date_sent: '2026-12-12T11:00:01+01:00',
+		});
 	});
 
 	it('returns the raw message when Simplify is off', async () => {
@@ -162,31 +167,111 @@ describe('SMS → Get', () => {
 });
 
 describe('SMS → Get Many', () => {
-	it('passes the filters and returns one item per message', async () => {
+	const at = (sid: string, status: string, direction: string, dateSent: string | null) => ({
+		...fullMessage,
+		sid,
+		status,
+		direction,
+		date_sent: dateSent,
+	});
+
+	it('passes To and the UTC days to Twilio and checks the exact times itself', async () => {
 		const { result, requestAt } = run({
+			params: {
+				resource: 'sms',
+				operation: 'getAll',
+				returnAll: true,
+				filters: { to: '+4915112345678', sentAfter: '2026-12-12T14:00:00' },
+			},
+			responses: [
+				{
+					messages: [
+						at('SM1', 'delivered', 'outbound-api', 'Sat, 12 Dec 2026 13:56:15 +0000'),
+						at('SM2', 'delivered', 'outbound-api', 'Sat, 12 Dec 2026 12:59:59 +0000'),
+						at('SM3', 'queued', 'outbound-api', null),
+					],
+					next_page_uri: null,
+				},
+			],
+		});
+
+		const [items] = await result;
+		// 14:00 in Berlin is 13:00 UTC: only SM1 was sent after it.
+		expect(items.map((item) => item.json.sid)).toEqual(['SM1']);
+		expect(items[0].json.date_sent).toBe('2026-12-12T14:56:15+01:00');
+		expect(requestAt(0).qs).toEqual({
+			To: '+4915112345678',
+			'DateSent>': '2026-12-12',
+			PageSize: 1000,
+		});
+	});
+
+	it('reads Sent On as the local day', async () => {
+		const { result, requestAt } = run({
+			params: {
+				resource: 'sms',
+				operation: 'getAll',
+				returnAll: true,
+				filters: { sentOn: '2026-12-12T00:00:00' },
+			},
+			responses: [
+				{
+					messages: [
+						at('SM1', 'sent', 'outbound-api', 'Fri, 11 Dec 2026 23:30:00 +0000'),
+						at('SM2', 'sent', 'outbound-api', 'Fri, 11 Dec 2026 22:30:00 +0000'),
+						at('SM3', 'sent', 'outbound-api', 'Sat, 12 Dec 2026 23:30:00 +0000'),
+					],
+					next_page_uri: null,
+				},
+			],
+		});
+
+		const [items] = await result;
+		expect(items.map((item) => item.json.sid)).toEqual(['SM1']);
+		expect(requestAt(0).qs).toEqual({
+			'DateSent>': '2026-12-11',
+			'DateSent<': '2026-12-12',
+			PageSize: 1000,
+		});
+	});
+
+	it('filters by status and direction and applies the limit to the matches', async () => {
+		const { result } = run({
 			params: {
 				resource: 'sms',
 				operation: 'getAll',
 				returnAll: false,
 				limit: 2,
-				filters: {
-					to: '+4915112345678',
-					sentOn: '2026-12-12T00:00:00',
-					sentAfter: '2026-12-01T08:30:00.000Z',
-				},
+				filters: { status: ['failed', 'undelivered'], direction: ['outbound-api'] },
 			},
+			responses: [
+				{
+					messages: [
+						at('SM1', 'failed', 'outbound-api', null),
+						at('SM2', 'delivered', 'outbound-api', null),
+						at('SM3', 'failed', 'inbound', null),
+						at('SM4', 'undelivered', 'outbound-api', null),
+						at('SM5', 'failed', 'outbound-api', null),
+					],
+					next_page_uri: null,
+				},
+			],
+		});
+
+		const [items] = await result;
+		expect(items.map((item) => item.json.sid)).toEqual(['SM1', 'SM4']);
+	});
+
+	it('uses the limit as page size without own filters', async () => {
+		const { result, requestAt } = run({
+			params: { resource: 'sms', operation: 'getAll', returnAll: false, limit: 2, filters: {} },
 			responses: [{ messages: [fullMessage, fullMessage, fullMessage], next_page_uri: null }],
 		});
 
 		const [items] = await result;
 		expect(items).toHaveLength(2);
 		expect(items[1].pairedItem).toEqual({ item: 0 });
-		expect(requestAt(0).qs).toEqual({
-			To: '+4915112345678',
-			DateSent: '2026-12-12',
-			'DateSent>': '2026-12-01T08:30:00Z',
-			PageSize: 2,
-		});
+		expect(requestAt(0).qs).toEqual({ PageSize: 2 });
 	});
 
 	it('rejects an invalid date', async () => {

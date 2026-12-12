@@ -78,11 +78,25 @@ The node returns Twilio's Message resource.
 **SMS → Get**: one message by its SID (`SM…` or `MM…`).
 
 **SMS → Get Many**: messages from the message log, all of them or up to a
-limit. Filters: **To**, **From**, **Sent On** (a day), **Sent Before** and
-**Sent After** (inclusive).
+limit. Filters:
+
+- **To**, **From**
+- **Sent After**, **Sent Before** (inclusive) and **Sent On** (a whole day).
+  Times are read in the **workflow's time zone** (workflow settings), not in
+  UTC. With the time zone Europe/Berlin, *Sent After* 2026-12-12 00:00 means
+  2026-12-11 23:00 UTC.
+- **Status** and **Direction**. Twilio cannot filter by these, so the node
+  reads the log page by page and filters it itself. On a large log without
+  other filters this can take many requests.
+
+Twilio's API compares sent dates only by UTC day, so the node narrows the
+request to the matching days and checks the exact times itself.
 
 Get and Get Many return a simplified message (SID, status, direction, numbers,
-text, segments, price, error, dates) unless **Simplify** is turned off.
+text, segments, price, error, dates) unless **Simplify** is turned off. The
+simplified dates are ISO 8601 in the workflow's time zone, e.g.
+`2026-12-12T14:56:15+01:00`; the raw output keeps Twilio's UTC format
+(`Sat, 12 Dec 2026 13:56:15 +0000`).
 
 **SMS → Delete**: removes a message from the message log. This cannot be
 undone.

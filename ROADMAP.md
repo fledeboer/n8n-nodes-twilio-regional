@@ -69,9 +69,15 @@ nicht unterstützt gekennzeichnet.
 - [x] AU1: Abbruch mit klarer Meldung (Node und Trigger)
 - [x] Tests für die neuen Operationen (gemockte HTTP-Antworten)
 - [x] README: Operationen und Einschränkungen
-- [ ] Manuell in IE1 mit echtem Konto prüfen
+- [x] Manuell in IE1 mit echtem Konto prüfen (Datumsfilter funktioniert)
 
-## Phase 2 – Trigger erweitern (0.3.0)
+**Nachtrag 0.3.0 (nach dem Live-Test):**
+- [x] Datumsfilter in der Zeitzone des Workflows, Prüfung sekundengenau
+- [x] Vereinfachte Datumsangaben als ISO 8601 mit Offset
+- [x] Filter *Status* und *Direction* (im Node gefiltert, weil die API sie nicht kennt)
+
+
+## Phase 2 – Trigger erweitern (0.4.0)
 
 Ziel: Workflows können auf Zustellstatus reagieren und automatisch antworten.
 
@@ -88,7 +94,7 @@ Ziel: Workflows können auf Zustellstatus reagieren und automatisch antworten.
 
 **Fertig, wenn:** Eingang, Status und Auto-Reply in IE1 manuell geprüft sind und ein bestehender Workflow aus 0.1.x unverändert weiterläuft.
 
-## Phase 3 – Voice (0.4.0)
+## Phase 3 – Voice (0.5.0)
 
 Vorher klären: Voice-API-Verfügbarkeit und Einschränkungen in IE1/AU1 laut Twilio-Doku.
 

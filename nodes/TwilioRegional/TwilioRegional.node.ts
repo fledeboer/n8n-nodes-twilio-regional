@@ -11,12 +11,12 @@ import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workf
 import {
 	assertMessagingRegion,
 	CREDENTIAL_NAME,
-	formatTwilioDate,
 	getTwilioErrorHint,
 	simplifyMessage,
 	twilioApiRequest,
 	twilioApiRequestAllItems,
 } from './GenericFunctions';
+import { dayInTimeZone, parseInTimeZone, parseTwilioDate, utcDay } from './DateFunctions';
 import { smsFields, smsOperations } from './descriptions/SmsDescription';
 
 const MESSAGING_SERVICE_SID = /^MG[0-9a-fA-F]{32}$/;
@@ -62,7 +62,25 @@ async function getSms(this: IExecuteFunctions, i: number): Promise<IDataObject> 
 	const sid = getMessageSid(this, i);
 	const message = await twilioApiRequest.call(this, 'GET', `/Messages/${sid}.json`);
 	const simplify = this.getNodeParameter('simplify', i, true) as boolean;
-	return simplify ? simplifyMessage(message) : message;
+	return simplify ? simplifyMessage(message, this.getTimezone()) : message;
+}
+
+interface DateRange {
+	from?: Date;
+	to?: Date;
+}
+
+/** The time range of the date filters, read in the workflow's time zone. */
+function getDateRange(filters: IDataObject, timeZone: string): DateRange {
+	const range: DateRange = {};
+	if (filters.sentAfter) range.from = parseInTimeZone(String(filters.sentAfter), timeZone);
+	if (filters.sentBefore) range.to = parseInTimeZone(String(filters.sentBefore), timeZone);
+	if (filters.sentOn) {
+		const day = dayInTimeZone(String(filters.sentOn), timeZone);
+		range.from = range.from && range.from > day.start ? range.from : day.start;
+		range.to = range.to && range.to < day.end ? range.to : day.end;
+	}
+	return range;
 }
 
 async function getManySms(this: IExecuteFunctions, i: number): Promise<IDataObject[]> {
@@ -70,20 +88,49 @@ async function getManySms(this: IExecuteFunctions, i: number): Promise<IDataObje
 	const limit = returnAll ? undefined : (this.getNodeParameter('limit', i, 50) as number);
 	const filters = this.getNodeParameter('filters', i, {}) as IDataObject;
 	const simplify = this.getNodeParameter('simplify', i, true) as boolean;
+	const timeZone = this.getTimezone();
 
-	const qs: IDataObject = {};
-	if (filters.to) qs.To = String(filters.to).trim();
-	if (filters.from) qs.From = String(filters.from).trim();
+	let range: DateRange;
 	try {
-		if (filters.sentOn) qs.DateSent = formatTwilioDate(String(filters.sentOn), true);
-		if (filters.sentBefore) qs['DateSent<'] = formatTwilioDate(String(filters.sentBefore));
-		if (filters.sentAfter) qs['DateSent>'] = formatTwilioDate(String(filters.sentAfter));
+		range = getDateRange(filters, timeZone);
 	} catch (error) {
 		throw new NodeOperationError(this.getNode(), (error as Error).message, { itemIndex: i });
 	}
 
-	const messages = await twilioApiRequestAllItems.call(this, 'messages', '/Messages.json', qs, limit);
-	return simplify ? messages.map(simplifyMessage) : messages;
+	const qs: IDataObject = {};
+	if (filters.to) qs.To = String(filters.to).trim();
+	if (filters.from) qs.From = String(filters.from).trim();
+	// Twilio compares DateSent by UTC day. It narrows the log to the days that
+	// matter; the exact times are checked below.
+	if (range.from) qs['DateSent>'] = utcDay(range.from);
+	if (range.to) qs['DateSent<'] = utcDay(range.to);
+
+	const statuses = (filters.status as string[] | undefined) ?? [];
+	const directions = (filters.direction as string[] | undefined) ?? [];
+	const hasDateRange = range.from !== undefined || range.to !== undefined;
+	const needsCheck = hasDateRange || statuses.length > 0 || directions.length > 0;
+
+	const keep = (message: IDataObject): boolean => {
+		if (statuses.length > 0 && !statuses.includes(String(message.status))) return false;
+		if (directions.length > 0 && !directions.includes(String(message.direction))) return false;
+		if (hasDateRange) {
+			const sent = parseTwilioDate(message.date_sent);
+			if (!sent) return false;
+			if (range.from && sent < range.from) return false;
+			if (range.to && sent > range.to) return false;
+		}
+		return true;
+	};
+
+	const messages = await twilioApiRequestAllItems.call(
+		this,
+		'messages',
+		'/Messages.json',
+		qs,
+		limit,
+		needsCheck ? keep : undefined,
+	);
+	return simplify ? messages.map((message) => simplifyMessage(message, timeZone)) : messages;
 }
 
 async function deleteSms(this: IExecuteFunctions, i: number): Promise<IDataObject> {

@@ -143,7 +143,8 @@ const simplifyField: INodeProperties = {
 	type: 'boolean',
 	default: true,
 	displayOptions: showFor(['get', 'getAll']),
-	description: 'Whether to return a simplified version of the response instead of the raw data',
+	description:
+		"Whether to return a simplified version of the response instead of the raw data. The simplified dates are ISO 8601 in the workflow's time zone, e.g. 2026-12-12T14:56:15+01:00.",
 };
 
 const getAllFields: INodeProperties[] = [
@@ -181,6 +182,20 @@ const getAllFields: INodeProperties[] = [
 		displayOptions: showFor(['getAll']),
 		options: [
 			{
+				displayName: 'Direction',
+				name: 'direction',
+				type: 'multiOptions',
+				options: [
+					{ name: 'Inbound', value: 'inbound' },
+					{ name: 'Outbound (API)', value: 'outbound-api' },
+					{ name: 'Outbound (Call)', value: 'outbound-call' },
+					{ name: 'Outbound (Reply)', value: 'outbound-reply' },
+				],
+				default: [],
+				description:
+					'Only messages in these directions. Twilio cannot filter by direction, so the node reads the log and filters it itself.',
+			},
+			{
 				displayName: 'From',
 				name: 'from',
 				type: 'string',
@@ -193,21 +208,47 @@ const getAllFields: INodeProperties[] = [
 				name: 'sentAfter',
 				type: 'dateTime',
 				default: '',
-				description: 'Only messages sent on or after this date',
+				description:
+					"Only messages sent at or after this time. The time is read in the workflow's time zone (workflow settings); Twilio reports times in UTC.",
 			},
 			{
 				displayName: 'Sent Before',
 				name: 'sentBefore',
 				type: 'dateTime',
 				default: '',
-				description: 'Only messages sent on or before this date',
+				description:
+					"Only messages sent at or before this time. The time is read in the workflow's time zone (workflow settings); Twilio reports times in UTC.",
 			},
 			{
 				displayName: 'Sent On',
 				name: 'sentOn',
 				type: 'dateTime',
 				default: '',
-				description: 'Only messages sent on this day',
+				description:
+					"Only messages sent on this day, from 00:00 to 23:59:59 in the workflow's time zone. The time of day is ignored.",
+			},
+			{
+				displayName: 'Status',
+				name: 'status',
+				type: 'multiOptions',
+				options: [
+					{ name: 'Accepted', value: 'accepted' },
+					{ name: 'Canceled', value: 'canceled' },
+					{ name: 'Delivered', value: 'delivered' },
+					{ name: 'Failed', value: 'failed' },
+					{ name: 'Partially Delivered', value: 'partially_delivered' },
+					{ name: 'Queued', value: 'queued' },
+					{ name: 'Read', value: 'read' },
+					{ name: 'Received', value: 'received' },
+					{ name: 'Receiving', value: 'receiving' },
+					{ name: 'Scheduled', value: 'scheduled' },
+					{ name: 'Sending', value: 'sending' },
+					{ name: 'Sent', value: 'sent' },
+					{ name: 'Undelivered', value: 'undelivered' },
+				],
+				default: [],
+				description:
+					'Only messages with one of these statuses. Twilio cannot filter by status, so the node reads the log and filters it itself.',
 			},
 			{
 				displayName: 'To',

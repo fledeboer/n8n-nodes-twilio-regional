@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Get Many: neue Filter **Status** und **Direction** (Twilio kann danach nicht filtern, der Node filtert die gelesenen Seiten selbst; *Limit* zählt nur Treffer).
+- Get Many: *Sent After*, *Sent Before* und *Sent On* werden in der Zeitzone des Workflows gelesen und sekundengenau geprüft. Bisher wurden sie in der Zeitzone des n8n-Servers gelesen. *Sent On* umfasst jetzt den ganzen Tag in der Zeitzone des Workflows.
+- Simplify: `date_created` und `date_sent` werden als ISO 8601 in der Zeitzone des Workflows ausgegeben (z. B. `2026-12-12T14:56:15+01:00`). Die Rohausgabe bleibt unverändert.
+
 ## 0.2.0
 
 - Neue Operationen **SMS → Get**, **SMS → Get Many** (Return All/Limit, Filter To, From, Sent On/Before/After) und **SMS → Delete**.
