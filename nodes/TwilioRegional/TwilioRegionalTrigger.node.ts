@@ -10,6 +10,7 @@ import type {
 import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
 import {
+	assertMessagingRegion,
 	CREDENTIAL_NAME,
 	getSigningToken,
 	isValidTwilioSignature,
@@ -58,7 +59,7 @@ export class TwilioRegionalTrigger implements INodeType {
 		version: 1,
 		subtitle: 'On new SMS',
 		description:
-			'Starts the workflow when an SMS arrives at a Twilio phone number, in the Region of your choice (US1, IE1, AU1)',
+			'Starts the workflow when an SMS arrives at a Twilio phone number, in the Region of your choice (US1, IE1)',
 		defaults: {
 			name: 'Twilio Regional Trigger',
 		},
@@ -102,6 +103,7 @@ export class TwilioRegionalTrigger implements INodeType {
 				displayName: 'Validate Twilio Signature',
 				name: 'validateSignature',
 				type: 'boolean',
+				required: true,
 				default: true,
 				description:
 					'Whether to reject requests that do not carry a valid X-Twilio-Signature header. Requires the Auth Token of the Region in the credential.',
@@ -152,6 +154,7 @@ export class TwilioRegionalTrigger implements INodeType {
 			},
 
 			async create(this: IHookFunctions): Promise<boolean> {
+				await assertMessagingRegion.call(this);
 				const webhookUrl = this.getNodeWebhookUrl('default') as string;
 				const phoneNumberSid = this.getNodeParameter('phoneNumber') as string;
 				const validateSignature = this.getNodeParameter('validateSignature', true) as boolean;

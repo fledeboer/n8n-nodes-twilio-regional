@@ -8,6 +8,7 @@ import type {
 	ILoadOptionsFunctions,
 	IWebhookFunctions,
 } from 'n8n-workflow';
+import { NodeOperationError } from 'n8n-workflow';
 
 export const CREDENTIAL_NAME = 'twilioRegionalApi';
 
@@ -216,4 +217,116 @@ export function isValidTwilioSignature(
 	return urlVariants(url).some((candidate) =>
 		safeEqual(computeTwilioSignature(authToken, candidate, params), signature),
 	);
+}
+
+/** Regions where Twilio offers Programmable Messaging (SMS). */
+const MESSAGING_REGIONS: readonly TwilioRegion[] = ['us1', 'ie1'];
+
+export function supportsMessaging(region: string | undefined): boolean {
+	return MESSAGING_REGIONS.includes((region ?? 'us1') as TwilioRegion);
+}
+
+export const MESSAGING_REGION_ERROR = 'Twilio does not offer SMS in the Region of this credential';
+
+export const MESSAGING_REGION_HINT =
+	'Twilio lists Programmable Messaging only for US1 and IE1. AU1 offers Voice and SIP Trunking. Use a credential for US1 or IE1.';
+
+/** Throws when the credential points at a Region without Programmable Messaging. */
+export async function assertMessagingRegion(
+	this: IExecuteFunctions | IHookFunctions,
+	itemIndex?: number,
+): Promise<void> {
+	const credentials = await this.getCredentials<TwilioRegionalCredentials>(CREDENTIAL_NAME);
+	if (!supportsMessaging(credentials.region)) {
+		throw new NodeOperationError(this.getNode(), MESSAGING_REGION_ERROR, {
+			description: MESSAGING_REGION_HINT,
+			itemIndex,
+		});
+	}
+}
+
+/** Hints for Twilio error codes that users run into often. */
+const ERROR_HINTS: Record<number, string> = {
+	20003:
+		'Twilio rejected the credentials. API keys and Auth Tokens only work in the Region they were created in: check the Region of the credential.',
+	20404: 'Twilio found no resource with this SID in the Region of the credential.',
+	21211: 'The "To" number is not a valid phone number. Use E.164 format, e.g. +4915112345678.',
+	21212: 'The "From" value is not a valid phone number, alphanumeric sender ID or short code.',
+	21408:
+		'SMS to this country is not enabled. Allow it in the Twilio Console under Messaging → Settings → Geo permissions.',
+	21606:
+		'The "From" number cannot send SMS to this destination. Check that it is SMS-capable and belongs to this Region.',
+	21610: 'The recipient has unsubscribed (replied STOP) and cannot receive messages from this sender.',
+	21614: 'The "To" number is not a mobile number and cannot receive SMS.',
+	21617: 'The message is longer than 1,600 characters.',
+};
+
+/** Reads the Twilio error code from the shapes in which n8n passes HTTP errors on. */
+export function getTwilioErrorCode(error: unknown): number | undefined {
+	if (typeof error !== 'object' || error === null) return undefined;
+	const candidates: unknown[] = [];
+	const record = error as Record<string, unknown>;
+	const cause = record.cause as Record<string, unknown> | undefined;
+	const response = record.response as Record<string, unknown> | undefined;
+	const causeResponse = cause?.response as Record<string, unknown> | undefined;
+	candidates.push(
+		(record.description as Record<string, unknown> | undefined)?.code,
+		(response?.data as Record<string, unknown> | undefined)?.code,
+		(response?.body as Record<string, unknown> | undefined)?.code,
+		(causeResponse?.data as Record<string, unknown> | undefined)?.code,
+		(causeResponse?.body as Record<string, unknown> | undefined)?.code,
+		(record.context as Record<string, unknown> | undefined)?.code,
+	);
+	for (const candidate of candidates) {
+		const code = Number(candidate);
+		if (Number.isInteger(code) && code >= 10000) return code;
+	}
+	return undefined;
+}
+
+export function getTwilioErrorHint(error: unknown): string | undefined {
+	const code = getTwilioErrorCode(error);
+	if (code === undefined) return undefined;
+	const hint = ERROR_HINTS[code];
+	const link = `https://www.twilio.com/docs/api/errors/${code}`;
+	return hint ? `${hint} (Twilio error ${code}, ${link})` : `Twilio error ${code}: ${link}`;
+}
+
+const SIMPLE_MESSAGE_KEYS = [
+	'sid',
+	'status',
+	'direction',
+	'from',
+	'to',
+	'body',
+	'num_segments',
+	'price',
+	'price_unit',
+	'error_code',
+	'error_message',
+	'messaging_service_sid',
+	'date_created',
+	'date_sent',
+] as const;
+
+/** The fields of a Message resource most workflows need. */
+export function simplifyMessage(message: IDataObject): IDataObject {
+	const simple: IDataObject = {};
+	for (const key of SIMPLE_MESSAGE_KEYS) {
+		if (key in message) simple[key] = message[key];
+	}
+	return simple;
+}
+
+/** Formats a date for Twilio's DateSent filters: a full UTC timestamp, or only the day. */
+export function formatTwilioDate(value: string, dayOnly = false): string {
+	// Keep the day as entered: converting it to UTC first could move it.
+	const day = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0];
+	if (dayOnly && day) return day;
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime())) {
+		throw new Error(`"${value}" is not a valid date`);
+	}
+	const iso = date.toISOString();
+	return dayOnly ? iso.slice(0, 10) : `${iso.slice(0, 19)}Z`;
 }

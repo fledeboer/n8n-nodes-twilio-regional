@@ -1,13 +1,25 @@
 import { createHmac } from 'crypto';
-import type { IDataObject, IExecuteFunctions, IHttpRequestOptions } from 'n8n-workflow';
+import type {
+	IDataObject,
+	IExecuteFunctions,
+	IHttpRequestOptions,
+	INode,
+	JsonObject,
+} from 'n8n-workflow';
+import { NodeApiError } from 'n8n-workflow';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
 	computeTwilioSignature,
 	encodeFormBody,
+	formatTwilioDate,
 	getApiBaseUrl,
 	getSigningToken,
+	getTwilioErrorCode,
+	getTwilioErrorHint,
 	isValidTwilioSignature,
+	simplifyMessage,
+	supportsMessaging,
 	twilioApiRequest,
 	twilioApiRequestAllItems,
 } from '../nodes/TwilioRegional/GenericFunctions';
@@ -220,5 +232,47 @@ describe('twilioApiRequestAllItems', () => {
 		const { context } = mockContext([{ next_page_uri: null }]);
 
 		expect(await twilioApiRequestAllItems.call(context, 'messages', '/Messages.json')).toEqual([]);
+	});
+});
+
+describe('Phase 1 helpers', () => {
+	it('allows SMS only in US1 and IE1', () => {
+		expect(supportsMessaging('us1')).toBe(true);
+		expect(supportsMessaging('ie1')).toBe(true);
+		expect(supportsMessaging(undefined)).toBe(true);
+		expect(supportsMessaging('au1')).toBe(false);
+	});
+
+	it('finds the Twilio error code in a raw and in an already wrapped error', () => {
+		const raw = Object.assign(new Error('Request failed'), {
+			response: { status: 404, data: { code: 20404, message: 'Not found' } },
+		});
+		expect(getTwilioErrorCode(raw)).toBe(20404);
+
+		const node = { name: 'Twilio Regional', type: 'twilioRegional', typeVersion: 1 } as INode;
+		const wrapped = new NodeApiError(node, raw as unknown as JsonObject);
+		expect(getTwilioErrorCode(wrapped)).toBe(20404);
+
+		expect(getTwilioErrorCode(new Error('plain'))).toBeUndefined();
+	});
+
+	it('links unknown codes and explains known ones', () => {
+		expect(getTwilioErrorHint({ response: { data: { code: 21610 } } })).toContain('unsubscribed');
+		expect(getTwilioErrorHint({ response: { data: { code: 30001 } } })).toBe(
+			'Twilio error 30001: https://www.twilio.com/docs/api/errors/30001',
+		);
+	});
+
+	it('keeps only the main message fields', () => {
+		expect(simplifyMessage({ sid: 'SM1', status: 'sent', uri: '/x', subresource_uris: {} })).toEqual({
+			sid: 'SM1',
+			status: 'sent',
+		});
+	});
+
+	it('formats dates for the DateSent filters', () => {
+		expect(formatTwilioDate('2026-12-12T23:30:00', true)).toBe('2026-12-12');
+		expect(formatTwilioDate('2026-12-01T08:30:00.000Z')).toBe('2026-12-01T08:30:00Z');
+		expect(() => formatTwilioDate('kein Datum')).toThrow('is not a valid date');
 	});
 });

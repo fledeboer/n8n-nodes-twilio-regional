@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+- Neue Operationen **SMS → Get**, **SMS → Get Many** (Return All/Limit, Filter To, From, Sent On/Before/After) und **SMS → Delete**.
+- Get und Get Many geben standardmäßig eine vereinfachte Nachricht zurück (Option *Simplify*).
+- Send: neue Option *Validity Period (Seconds)*.
+- Verständliche Hinweise und Links für häufige Twilio-Fehlercodes (z. B. 20003, 21211, 21408, 21610).
+- AU1: Twilio bietet dort kein SMS an. SMS-Operationen und Trigger brechen mit einer klaren Meldung ab, bevor Twilio aufgerufen wird.
+- MMS, geplanter Versand und Link-Shortening sind bewusst nicht enthalten, weil Twilio sie in IE1 nicht unterstützt.
+
 ## 0.1.2
 
 - Unit-Tests mit vitest für Regions-URLs, Signaturprüfung, Form-Encoding und Pagination; Tests laufen in der CI.

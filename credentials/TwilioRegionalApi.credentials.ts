@@ -31,7 +31,8 @@ export class TwilioRegionalApi implements ICredentialType {
 				{
 					name: 'Australia (AU1)',
 					value: 'au1',
-					description: 'Requests go to api.sydney.au1.twilio.com',
+					description:
+						'Requests go to api.sydney.au1.twilio.com. Twilio offers no SMS in AU1, so the SMS operations and the trigger stop with an error.',
 				},
 				{
 					name: 'Ireland (IE1)',

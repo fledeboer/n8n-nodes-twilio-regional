@@ -41,29 +41,35 @@ Ziel: sicher umbauen können, bevor neue Funktionen dazukommen.
 
 **Fertig, wenn:** die CI Lint, Build und Tests ausführt und alles grün ist.
 
-## Phase 1 – SMS/MMS vervollständigen (0.2.0)
+## Phase 1 – SMS vervollständigen (0.2.0) ✅
 
 Ziel: Mit dem Node lassen sich Nachrichten vollständig verwalten, nicht nur versenden.
 
+Laut Twilio-Doku gibt es in **IE1** kein MMS, keinen geplanten Versand und kein
+Link-Shortening, und **AU1** hat gar kein Programmable Messaging. Entscheidung
+vom 12.12.2026: Was es nur in US1 gibt, wird weggelassen. AU1 wird für SMS als
+nicht unterstützt gekennzeichnet.
+
 **Send erweitern (nur neue Optionen, nicht brechend):**
-- [ ] *Media URLs* (MMS): mehrere URLs, als `MediaUrl` mehrfach gesendet. Hinweis aufnehmen, dass MMS nicht in jedem Land verfügbar ist.
-- [ ] *Schedule* (`SendAt` + `ScheduleType=fixed`): nur zulässig mit Messaging Service, sonst eine verständliche Fehlermeldung
-- [ ] *Validity Period*, *Shorten URLs*, *Max Price*: prüfen, welche davon in IE1/AU1 unterstützt werden
-- [ ] Ressource umbenennen? `SMS` → `Message` (Anzeigename), dabei bleibt `value: 'sms'` aus Kompatibilitätsgründen erhalten
+- [x] *Validity Period*
+- [ ] ~~Media URLs (MMS)~~: entfällt, nicht in IE1
+- [ ] ~~Schedule / Cancel Scheduled~~: entfällt, nicht in IE1
+- [ ] ~~Shorten URLs~~: entfällt, nicht in IE1
+- [ ] ~~Max Price~~: entfällt, laut Twilio seit 2024-06-03 wirkungslos
+- [x] Ressource bleibt „SMS“, weil es ohne MMS keinen Grund für „Message“ gibt
 
 **Neue Operationen:**
-- [ ] **Get**: `GET /Messages/{Sid}.json`
-- [ ] **Get Many**: `GET /Messages.json` mit `Return All` / `Limit` und Filtern *To*, *From*, *Date Sent (vor/nach/am)*
-- [ ] **Delete**: `DELETE /Messages/{Sid}.json`
-- [ ] **Cancel Scheduled**: `POST /Messages/{Sid}.json` mit `Status=canceled`
+- [x] **Get**: `GET /Messages/{Sid}.json`
+- [x] **Get Many**: `Return All` / `Limit`, Filter *To*, *From*, *Sent On/Before/After*
+- [x] **Delete**: `DELETE /Messages/{Sid}.json`
 
 **Qualität:**
-- [ ] Ausgabe vereinfachen? Option *Simplify* (nur sid, status, to, from, body, date_sent, error_code)
-- [ ] Twilio-Fehlercodes in `NodeApiError` mit lesbarer Beschreibung durchreichen (z. B. 21211 „ungültige Nummer“, 21610 „Empfänger hat abbestellt“)
-- [ ] Tests für die neuen Operationen (gemockte HTTP-Antworten)
-- [ ] README: Operationen und Beispiele
-
-**Fertig, wenn:** alle Operationen in IE1 mit einem echten Konto manuell geprüft sind und Lint, Build und Tests grün sind.
+- [x] Option *Simplify* für Get und Get Many
+- [x] Hinweise für häufige Twilio-Fehlercodes
+- [x] AU1: Abbruch mit klarer Meldung (Node und Trigger)
+- [x] Tests für die neuen Operationen (gemockte HTTP-Antworten)
+- [x] README: Operationen und Einschränkungen
+- [ ] Manuell in IE1 mit echtem Konto prüfen
 
 ## Phase 2 – Trigger erweitern (0.3.0)
 
@@ -77,7 +83,7 @@ Ziel: Workflows können auf Zustellstatus reagieren und automatisch antworten.
 - [ ] Filter für Statuswerte (`delivered`, `failed`, `undelivered`, …)
 - [ ] **Auto-Reply**: optionale Antwort im Trigger, als TwiML `<Message>` (Text mit Expressions)
 - [ ] Optional: Response-Modus „Antwort aus dem Workflow“ (`responseMode: 'responseNode'`) für dynamische Antworten
-- [ ] Bei MMS-Eingang: Medien (`MediaUrl0..n`) optional als Binärdaten herunterladen
+- [ ] Bei MMS-Eingang (nur US1): Medien (`MediaUrl0..n`) optional als Binärdaten herunterladen
 - [ ] Tests: Webhook-Handler mit gültiger und ungültiger Signatur sowie für beide Events
 
 **Fertig, wenn:** Eingang, Status und Auto-Reply in IE1 manuell geprüft sind und ein bestehender Workflow aus 0.1.x unverändert weiterläuft.
@@ -106,6 +112,6 @@ Vorher klären: Voice-API-Verfügbarkeit und Einschränkungen in IE1/AU1 laut Tw
 | # | Frage | Wann |
 |---|---|---|
 | 1 | ~~Test-Framework~~ → entschieden: vitest | Phase 0 |
-| 2 | Ressource „SMS“ in „Message“ umbenennen (nur Anzeigename)? | Phase 1 |
+| 2 | ~~Ressource umbenennen~~ → entschieden: bleibt „SMS“ | Phase 1 |
 | 3 | Status-Callback per Messaging Service automatisch registrieren (a) oder manuell (b)? | Phase 2 |
 | 4 | Ist Voice überhaupt nötig, oder reicht Messaging? | vor Phase 3 |

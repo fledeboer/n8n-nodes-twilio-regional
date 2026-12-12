@@ -8,7 +8,99 @@ import type {
 } from 'n8n-workflow';
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
-import { CREDENTIAL_NAME, twilioApiRequest } from './GenericFunctions';
+import {
+	assertMessagingRegion,
+	CREDENTIAL_NAME,
+	formatTwilioDate,
+	getTwilioErrorHint,
+	simplifyMessage,
+	twilioApiRequest,
+	twilioApiRequestAllItems,
+} from './GenericFunctions';
+import { smsFields, smsOperations } from './descriptions/SmsDescription';
+
+const MESSAGING_SERVICE_SID = /^MG[0-9a-fA-F]{32}$/;
+const MESSAGE_SID = /^(SM|MM)[0-9a-fA-F]{32}$/;
+
+function getMessageSid(context: IExecuteFunctions, itemIndex: number): string {
+	const sid = (context.getNodeParameter('messageSid', itemIndex) as string).trim();
+	if (!MESSAGE_SID.test(sid)) {
+		throw new NodeOperationError(context.getNode(), `"${sid}" is not a valid Message SID`, {
+			description: 'A Message SID starts with SM or MM followed by 32 hexadecimal characters.',
+			itemIndex,
+		});
+	}
+	return sid;
+}
+
+async function sendSms(this: IExecuteFunctions, i: number): Promise<IDataObject> {
+	const from = (this.getNodeParameter('from', i) as string).trim();
+	const to = (this.getNodeParameter('to', i) as string).trim();
+	const message = this.getNodeParameter('message', i) as string;
+	const options = this.getNodeParameter('options', i, {}) as IDataObject;
+
+	const body: IDataObject = {
+		To: to,
+		Body: message,
+	};
+	if (MESSAGING_SERVICE_SID.test(from)) {
+		body.MessagingServiceSid = from;
+	} else {
+		body.From = from;
+	}
+	if (options.statusCallback) {
+		body.StatusCallback = options.statusCallback;
+	}
+	if (options.validityPeriod !== undefined) {
+		body.ValidityPeriod = options.validityPeriod;
+	}
+
+	return await twilioApiRequest.call(this, 'POST', '/Messages.json', body);
+}
+
+async function getSms(this: IExecuteFunctions, i: number): Promise<IDataObject> {
+	const sid = getMessageSid(this, i);
+	const message = await twilioApiRequest.call(this, 'GET', `/Messages/${sid}.json`);
+	const simplify = this.getNodeParameter('simplify', i, true) as boolean;
+	return simplify ? simplifyMessage(message) : message;
+}
+
+async function getManySms(this: IExecuteFunctions, i: number): Promise<IDataObject[]> {
+	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+	const limit = returnAll ? undefined : (this.getNodeParameter('limit', i, 50) as number);
+	const filters = this.getNodeParameter('filters', i, {}) as IDataObject;
+	const simplify = this.getNodeParameter('simplify', i, true) as boolean;
+
+	const qs: IDataObject = {};
+	if (filters.to) qs.To = String(filters.to).trim();
+	if (filters.from) qs.From = String(filters.from).trim();
+	try {
+		if (filters.sentOn) qs.DateSent = formatTwilioDate(String(filters.sentOn), true);
+		if (filters.sentBefore) qs['DateSent<'] = formatTwilioDate(String(filters.sentBefore));
+		if (filters.sentAfter) qs['DateSent>'] = formatTwilioDate(String(filters.sentAfter));
+	} catch (error) {
+		throw new NodeOperationError(this.getNode(), (error as Error).message, { itemIndex: i });
+	}
+
+	const messages = await twilioApiRequestAllItems.call(this, 'messages', '/Messages.json', qs, limit);
+	return simplify ? messages.map(simplifyMessage) : messages;
+}
+
+async function deleteSms(this: IExecuteFunctions, i: number): Promise<IDataObject> {
+	const sid = getMessageSid(this, i);
+	await twilioApiRequest.call(this, 'DELETE', `/Messages/${sid}.json`);
+	return { sid, deleted: true };
+}
+
+const SMS_OPERATIONS: Record<
+	string,
+	(this: IExecuteFunctions, itemIndex: number) => Promise<IDataObject | IDataObject[]>
+> = {
+	send: sendSms,
+	get: getSms,
+	getAll: getManySms,
+	delete: deleteSms,
+};
 
 export class TwilioRegional implements INodeType {
 	description: INodeTypeDescription = {
@@ -18,7 +110,7 @@ export class TwilioRegional implements INodeType {
 		group: ['output'],
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
-		description: 'Send SMS through Twilio in the Region of your choice (US1, IE1, AU1)',
+		description: 'Send and look up SMS through Twilio in the Region of your choice (US1, IE1)',
 		defaults: {
 			name: 'Twilio Regional',
 		},
@@ -45,98 +137,8 @@ export class TwilioRegional implements INodeType {
 				],
 				default: 'sms',
 			},
-			{
-				displayName: 'Operation',
-				name: 'operation',
-				type: 'options',
-				noDataExpression: true,
-				displayOptions: {
-					show: {
-						resource: ['sms'],
-					},
-				},
-				options: [
-					{
-						name: 'Send',
-						value: 'send',
-						description: 'Send an SMS',
-						action: 'Send an SMS',
-					},
-				],
-				default: 'send',
-			},
-			{
-				displayName: 'From',
-				name: 'from',
-				type: 'string',
-				required: true,
-				default: '',
-				placeholder: '+4915112345678',
-				displayOptions: {
-					show: {
-						resource: ['sms'],
-						operation: ['send'],
-					},
-				},
-				description:
-					'The sender: a Twilio phone number in E.164 format, an alphanumeric sender ID, or a Messaging Service SID (starts with MG)',
-			},
-			{
-				displayName: 'To',
-				name: 'to',
-				type: 'string',
-				required: true,
-				default: '',
-				placeholder: '+4915112345678',
-				displayOptions: {
-					show: {
-						resource: ['sms'],
-						operation: ['send'],
-					},
-				},
-				description: 'The recipient phone number in E.164 format',
-			},
-			{
-				displayName: 'Message',
-				name: 'message',
-				type: 'string',
-				typeOptions: {
-					rows: 3,
-				},
-				required: true,
-				default: '',
-				displayOptions: {
-					show: {
-						resource: ['sms'],
-						operation: ['send'],
-					},
-				},
-				description: 'The text of the message',
-			},
-			{
-				displayName: 'Options',
-				name: 'options',
-				type: 'collection',
-				placeholder: 'Add option',
-				default: {},
-				displayOptions: {
-					show: {
-						resource: ['sms'],
-						operation: ['send'],
-					},
-				},
-				options: [
-					{
-						displayName: 'Status Callback URL',
-						name: 'statusCallback',
-						type: 'string',
-						default: '',
-						placeholder: 'https://example.com/twilio/status',
-						description:
-							'URL that Twilio calls whenever the delivery status of the message changes',
-					},
-				],
-			},
+			...smsOperations,
+			...smsFields,
 		],
 	};
 
@@ -147,8 +149,9 @@ export class TwilioRegional implements INodeType {
 		for (let i = 0; i < items.length; i++) {
 			const resource = this.getNodeParameter('resource', i) as string;
 			const operation = this.getNodeParameter('operation', i) as string;
+			const run = resource === 'sms' ? SMS_OPERATIONS[operation] : undefined;
 
-			if (resource !== 'sms' || operation !== 'send') {
+			if (!run) {
 				throw new NodeOperationError(
 					this.getNode(),
 					`The operation "${operation}" is not supported for resource "${resource}"`,
@@ -157,30 +160,10 @@ export class TwilioRegional implements INodeType {
 			}
 
 			try {
-				const from = (this.getNodeParameter('from', i) as string).trim();
-				const to = (this.getNodeParameter('to', i) as string).trim();
-				const message = this.getNodeParameter('message', i) as string;
-				const options = this.getNodeParameter('options', i, {}) as IDataObject;
-
-				const body: IDataObject = {
-					To: to,
-					Body: message,
-				};
-				if (/^MG[0-9a-fA-F]{32}$/.test(from)) {
-					body.MessagingServiceSid = from;
-				} else {
-					body.From = from;
-				}
-				if (options.statusCallback) {
-					body.StatusCallback = options.statusCallback;
-				}
-
-				const response = await twilioApiRequest.call(this, 'POST', '/Messages.json', body);
-
-				returnData.push({
-					json: response,
-					pairedItem: { item: i },
-				});
+				await assertMessagingRegion.call(this, i);
+				const result = await run.call(this, i);
+				const results = Array.isArray(result) ? result : [result];
+				returnData.push(...results.map((json) => ({ json, pairedItem: { item: i } })));
 			} catch (error) {
 				if (this.continueOnFail()) {
 					returnData.push({
@@ -189,7 +172,17 @@ export class TwilioRegional implements INodeType {
 					});
 					continue;
 				}
-				throw new NodeApiError(this.getNode(), error as JsonObject, { itemIndex: i });
+				if (error instanceof NodeOperationError) {
+					throw new NodeOperationError(this.getNode(), error, { itemIndex: i });
+				}
+				const apiError = new NodeApiError(this.getNode(), error as JsonObject, { itemIndex: i });
+				// Added afterwards: NodeApiError replaces a description given up front with
+				// Twilio's own message, and hands back an error the request helper already wrapped.
+				const hint = getTwilioErrorHint(error);
+				if (hint) {
+					apiError.description = apiError.description ? `${apiError.description}. ${hint}` : hint;
+				}
+				throw apiError;
 			}
 		}
 
