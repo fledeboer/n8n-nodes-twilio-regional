@@ -1,8 +1,9 @@
 # n8n-nodes-twilio-regional
 
 An [n8n](https://n8n.io) community node for Twilio SMS that lets you choose the
-**Twilio Region** your requests go to: United States (US1), Ireland (IE1) or
-Australia (AU1).
+**Twilio Region** your requests go to: United States (US1) or Ireland (IE1).
+Australia (AU1) can be selected in the credential, but Twilio offers no SMS
+there (see [Limitations](#limitations)).
 
 Twilio credentials only work in the Region they were created in. n8n's built-in
 Twilio node always talks to the default (US1) hosts, so an API key created in
@@ -11,12 +12,25 @@ Ireland is rejected with `401`. This package adds the missing Region setting.
 It is an independent project, written from scratch, and is not affiliated with
 Twilio or n8n.
 
+## Why this node exists
+
+The goal behind this package is to run SMS workflows as close to GDPR
+compliance as possible, with message data processed and stored in the EU.
+Twilio supports this with its Ireland Region (IE1), but n8n's official Twilio
+nodes only offer the US Region. That left two options: wait for n8n to add
+Region support, hoping it comes soon, or build a community node. I chose the
+second and built it with the help of [Claude](https://claude.com).
+
+Using IE1 keeps your Twilio message data in the EU. It does not make a
+workflow GDPR compliant on its own: where n8n runs, what other nodes do with
+the data, and your agreements with Twilio still matter.
+
 ## What is included
 
 | Part | What it does |
 | --- | --- |
 | **Twilio Regional API** credential | Auth Token or API Key, plus the Region |
-| **Twilio Regional** node | Sends an SMS |
+| **Twilio Regional** node | Sends SMS, reads and deletes them from the message log |
 | **Twilio Regional Trigger** node | Starts a workflow when an SMS arrives at one of your Twilio phone numbers |
 
 ## Installation
@@ -53,10 +67,32 @@ for details.
 - **From**: a Twilio phone number in E.164 format, an alphanumeric sender ID,
   or a Messaging Service SID (`MG…`).
 - **To**: the recipient in E.164 format.
-- **Message**: the text.
-- **Options → Status Callback URL**: called by Twilio on delivery status changes.
+- **Message**: the text, up to 1,600 characters.
+- **Options**
+  - **Status Callback URL**: called by Twilio on delivery status changes.
+  - **Validity Period (Seconds)**: 1 to 36,000. Messages still queued after
+    this time fail instead of being delivered late.
 
 The node returns Twilio's Message resource.
+
+**SMS → Get**: one message by its SID (`SM…` or `MM…`).
+
+**SMS → Get Many**: messages from the message log, all of them or up to a
+limit. Filters: **To**, **From**, **Sent On** (a day), **Sent Before** and
+**Sent After** (inclusive).
+
+Get and Get Many return a simplified message (SID, status, direction, numbers,
+text, segments, price, error, dates) unless **Simplify** is turned off.
+
+**SMS → Delete**: removes a message from the message log. This cannot be
+undone.
+
+Messages are stored in the Region that handled them, so Get, Get Many and
+Delete only see messages of the credential's Region.
+
+For common Twilio error codes (wrong Region credentials, invalid numbers,
+missing geo permissions, unsubscribed recipients) the node adds a hint and a
+link to Twilio's error reference.
 
 ## Twilio Regional Trigger node
 
@@ -96,10 +132,15 @@ can take precedence over the number's webhook.
 ## Limitations
 
 - SMS only. Calls, WhatsApp and MMS are not covered.
-- Version 0.1.0 is tested against the request signing of the official Twilio
-  SDK and against mocked API responses, not yet against every Region live.
-  AU1 in particular is unverified; check Twilio's regional product
-  availability before relying on it.
+- **AU1**: Twilio lists Programmable Messaging only for US1 and IE1; AU1 offers
+  Voice and SIP Trunking. With an AU1 credential, the SMS operations and the
+  trigger stop with an error before calling Twilio. The Region stays in the
+  credential for later Voice support.
+- **IE1**: Twilio does not support MMS, message scheduling or link shortening
+  in IE1. The node therefore offers none of them. See
+  [Messaging feature availability in IE1](https://www.twilio.com/docs/global-infrastructure/messaging-eu-feature-availability).
+- The node is tested against the request signing of the official Twilio SDK
+  and against mocked API responses, not yet against every Region live.
 
 ## Development
 
