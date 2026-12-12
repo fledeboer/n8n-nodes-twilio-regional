@@ -93,16 +93,18 @@ Ziel: Workflows können auf Zustellstatus reagieren und automatisch antworten.
 
 **Fertig, wenn:** Eingang, Status und Auto-Reply in IE1 manuell geprüft sind und ein bestehender Workflow aus 0.1.x unverändert weiterläuft.
 
-## Phase 3 – Voice (0.5.0)
+## Phase 3 – Voice (0.5.0) ✅
 
-Vorher klären: Voice-API-Verfügbarkeit und Einschränkungen in IE1/AU1 laut Twilio-Doku.
+Entscheidung vom 12.12.2026: Voice wird gebaut. Laut Twilio-Doku gibt es Voice in US1, IE1 und AU1; in IE1/AU1 fehlen u. a. verifizierte Caller IDs und `<Connect><Room>`.
 
-- [ ] Neue Ressource **Call**
-  - [ ] **Make**: `POST /Calls.json` mit *TwiML* (z. B. `<Say>`-Ansage) oder *URL*, Optionen *Status Callback*, *Timeout*, *Machine Detection*
-  - [ ] **Get** / **Get Many** / **Hang Up** (`Status=completed`)
-- [ ] Hilfsfeld „Ansagetext“: Daraus wird automatisch TwiML mit `<Say language="de-DE">` erzeugt
-- [ ] Trigger-Event `Incoming Call` (Nummer `VoiceUrl` setzen/wiederherstellen, TwiML-Antwort)
-- [ ] Tests und README
+- [x] Neue Ressource **Call**
+  - [x] **Make**: *Text vorlesen*, *TwiML* oder *URL*, Optionen *Status Callback* (+ Events), *Ring Timeout*, *Time Limit*, *Machine Detection*, *Record*
+  - [x] **Get** / **Get Many** (Filter To, From, Status, Started After/Before/On) / **Hang Up** (`Status=completed`)
+- [x] „Text vorlesen“ erzeugt TwiML mit `<Say language="…" voice="…">`
+- [x] Trigger-Event **Incoming Call** (Nummer `VoiceUrl` setzen/wiederherstellen; Antwort: vorlesen, weiterleiten, ablehnen, auflegen)
+- [x] Tests und README
+- [ ] Manuell prüfen: Anruf in IE1 oder AU1 starten, eingehender Anruf mit jeder Antwort
+- [ ] Mögliche Erweiterung: Trigger-Event **Call Status** für die Status Callbacks von Anrufen
 
 ## Phase 4 – Verifizierung und Verbreitung
 
@@ -119,4 +121,4 @@ Vorher klären: Voice-API-Verfügbarkeit und Einschränkungen in IE1/AU1 laut Tw
 | 1 | ~~Test-Framework~~ → entschieden: vitest | Phase 0 |
 | 2 | ~~Ressource umbenennen~~ → entschieden: bleibt „SMS“ | Phase 1 |
 | 3 | ~~Status-Callback~~ → entschieden: manuell (b) | Phase 2 |
-| 4 | Ist Voice überhaupt nötig, oder reicht Messaging? | vor Phase 3 |
+| 4 | ~~Voice nötig?~~ → entschieden: ja, gebaut in 0.5.0 | vor Phase 3 |

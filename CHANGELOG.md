@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Neue Ressource **Call** mit den Operationen **Make** (Text vorlesen, eigenes TwiML oder URL; Optionen Status Callback, Ring Timeout, Time Limit, Machine Detection, Record), **Get**, **Get Many** (Filter To, From, Status, Started After/Before/On in der Zeitzone des Workflows) und **Hang Up**.
+- Trigger: neues Ereignis **Incoming Call**. Setzt den Voice-Webhook der Nummer und stellt ihn beim Deaktivieren wieder her. Antworten: Text vorlesen, weiterleiten, ablehnen oder auflegen.
+- AU1 ist für Anrufe nutzbar; SMS bleibt dort gesperrt.
+- Intern: Operationen nach Ressourcen getrennt (`actions/`), TwiML-Bausteine in `TwiML.ts`. Aktivierungen aus 0.4.x werden beim Deaktivieren weiterhin korrekt zurückgesetzt.
+
 ## 0.4.1
 
 - Trigger: Die Antwort-Option *Using 'Respond to Webhook' Node* ist entfernt. n8ns *Respond to Webhook*-Node akzeptiert nur n8ns eigene Webhook-, Form-, Chat- und Wait-Nodes und brach mit „No Webhook node found in the workflow“ ab. Trigger, die noch auf diese Option gestellt sind, antworten Twilio jetzt mit leerem TwiML.

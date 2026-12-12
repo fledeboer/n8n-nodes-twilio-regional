@@ -1,9 +1,9 @@
 # n8n-nodes-twilio-regional
 
-An [n8n](https://n8n.io) community node for Twilio SMS that lets you choose the
-**Twilio Region** your requests go to: United States (US1) or Ireland (IE1).
-Australia (AU1) can be selected in the credential, but Twilio offers no SMS
-there (see [Limitations](#limitations)).
+An [n8n](https://n8n.io) community node for Twilio SMS and calls that lets you
+choose the **Twilio Region** your requests go to: United States (US1), Ireland
+(IE1) or Australia (AU1). Twilio offers SMS only in US1 and IE1; calls work in
+all three (see [Limitations](#limitations)).
 
 Twilio credentials only work in the Region they were created in. n8n's built-in
 Twilio node always talks to the default (US1) hosts, so an API key created in
@@ -30,8 +30,8 @@ the data, and your agreements with Twilio still matter.
 | Part | What it does |
 | --- | --- |
 | **Twilio Regional API** credential | Auth Token or API Key, plus the Region |
-| **Twilio Regional** node | Sends SMS, reads and deletes them from the message log |
-| **Twilio Regional Trigger** node | Starts a workflow when an SMS arrives at one of your Twilio phone numbers |
+| **Twilio Regional** node | Sends SMS, reads and deletes them from the message log; makes, reads and ends calls |
+| **Twilio Regional Trigger** node | Starts a workflow when an SMS or a call arrives at one of your Twilio phone numbers, or a message status changes |
 
 ## Installation
 
@@ -108,6 +108,33 @@ For common Twilio error codes (wrong Region credentials, invalid numbers,
 missing geo permissions, unsubscribed recipients) the node adds a hint and a
 link to Twilio's error reference.
 
+### Calls
+
+**Call → Make** starts an outgoing call.
+
+- **From**: a voice-capable Twilio phone number of the credential's Region.
+  Verified caller IDs are not supported in IE1 and AU1.
+- **To**: the number to call, in E.164 format.
+- **Content**: what happens when the call is answered:
+  - **Read Text Aloud**: Twilio reads **Text** in the chosen **Language**,
+    optionally with a **Voice** such as `Polly.Vicki-Neural`, then hangs up.
+  - **TwiML**: your own TwiML, e.g. `<Response><Say>Hallo</Say></Response>`.
+  - **URL**: Twilio fetches the TwiML from this URL (GET or POST).
+- **Options**: Status Callback URL and the events it is called for, Ring
+  Timeout, Time Limit, Machine Detection (charged extra by Twilio) and Record.
+
+**Call → Get**: one call by its SID (`CA…`).
+
+**Call → Get Many**: calls from the call log, with the filters **To**,
+**From**, **Status** and **Started After / Before / On**. Like for SMS, the
+times are read in the workflow's time zone and checked to the second.
+
+**Call → Hang Up**: ends a call that is queued, ringing or in progress.
+
+Get and Get Many return a simplified call (SID, status, direction, numbers,
+duration, price, answered by, start and end time) unless **Simplify** is
+turned off.
+
 ## Twilio Regional Trigger node
 
 **Trigger On** decides what starts the workflow.
@@ -134,6 +161,21 @@ the **Twilio Regional** node with **SMS → Send** to the workflow and set **To*
 to `{{ $json.From }}` and **From** to `{{ $json.To }}` of the trigger item.
 n8n's *Respond to Webhook* node cannot be used: it only works with n8n's own
 Webhook, Form, Chat and Wait nodes.
+
+### Incoming Call
+
+Pick one of your phone numbers. While the workflow is active, the node sets
+the number's voice webhook ("A call comes in") to the workflow and restores
+the previous one when the workflow is deactivated. This works in AU1 too.
+
+Each call produces one item with Twilio's fields, for example `CallSid`,
+`From`, `To` and `CallStatus`. **Response** decides what the caller gets, right
+away and before the workflow runs:
+
+- **Read Text Aloud** (default): Twilio reads a text, then hangs up.
+- **Forward Call**: connects the caller to another number.
+- **Reject**: rejects the call without answering it.
+- **Hang Up**: answers and ends the call.
 
 ### Message Status
 
@@ -176,11 +218,14 @@ can take precedence over the number's webhook.
 
 ## Limitations
 
-- SMS only. Calls, WhatsApp and MMS are not covered.
+- SMS and calls only. WhatsApp and MMS are not covered.
 - **AU1**: Twilio lists Programmable Messaging only for US1 and IE1; AU1 offers
-  Voice and SIP Trunking. With an AU1 credential, the SMS operations and the
-  trigger stop with an error before calling Twilio. The Region stays in the
-  credential for later Voice support.
+  Voice and SIP Trunking. With an AU1 credential, calls work, while the SMS
+  operations and the SMS trigger events stop with an error before calling
+  Twilio.
+- **Voice in IE1 and AU1**: Twilio does not support some voice features there,
+  among them verified caller IDs and `<Connect><Room>`. See
+  [Regional product and feature availability](https://www.twilio.com/docs/global-infrastructure/regional-product-and-feature-availability).
 - **IE1**: Twilio does not support MMS, message scheduling or link shortening
   in IE1. The node therefore offers none of them. See
   [Messaging feature availability in IE1](https://www.twilio.com/docs/global-infrastructure/messaging-eu-feature-availability).

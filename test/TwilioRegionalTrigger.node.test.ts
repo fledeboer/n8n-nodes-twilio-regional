@@ -162,11 +162,57 @@ describe('webhook: message status', () => {
 	});
 });
 
+const incomingCall = {
+	CallSid: 'CA0123456789abcdef0123456789abcdef',
+	From: '+4915112345678',
+	To: '+61212345678',
+	CallStatus: 'ringing',
+	Direction: 'inbound',
+};
+
+describe('webhook: incoming call', () => {
+	const answer = async (params: IDataObject) => {
+		const { context, send } = webhookContext(
+			{ event: 'incomingCall', ...params },
+			incomingCall,
+			sign(incomingCall),
+		);
+		const result = await new TwilioRegionalTrigger().webhook.call(context);
+		return { result, twiml: send.mock.calls[0]?.[0] as string };
+	};
+
+	it('reads a text aloud and starts the workflow', async () => {
+		const { result, twiml } = await answer({
+			callResponse: 'say',
+			callSayText: 'Willkommen',
+			callSayLanguage: 'de-DE',
+			callSayOptions: { voice: 'Polly.Vicki-Neural' },
+		});
+
+		expect(twiml).toBe(
+			'<?xml version="1.0" encoding="UTF-8"?><Response><Say language="de-DE" voice="Polly.Vicki-Neural">Willkommen</Say></Response>',
+		);
+		expect(result).toEqual({ noWebhookResponse: true, workflowData: [[{ json: incomingCall }]] });
+	});
+
+	it('forwards, rejects or hangs up', async () => {
+		expect((await answer({ callResponse: 'dial', dialNumber: ' +4930123456 ' })).twiml).toBe(
+			'<?xml version="1.0" encoding="UTF-8"?><Response><Dial>+4930123456</Dial></Response>',
+		);
+		expect((await answer({ callResponse: 'reject' })).twiml).toBe(
+			'<?xml version="1.0" encoding="UTF-8"?><Response><Reject reason="rejected"/></Response>',
+		);
+		expect((await answer({ callResponse: 'hangUp' })).twiml).toBe(EMPTY_TWIML);
+	});
+});
+
 function hookContext(params: IDataObject, staticData: IDataObject = {}, region = 'ie1') {
-	const httpRequestWithAuthentication = vi.fn(async () => ({
-		sms_url: 'https://old.example.com/sms',
-		sms_method: 'POST',
-	}));
+	const httpRequestWithAuthentication = vi.fn(
+		async (): Promise<IDataObject> => ({
+			sms_url: 'https://old.example.com/sms',
+			sms_method: 'POST',
+		}),
+	);
 	const context = {
 		getNodeWebhookUrl: () => WEBHOOK_URL,
 		getNodeParameter: (name: string, fallback?: unknown) =>
@@ -210,11 +256,12 @@ describe('webhook methods', () => {
 		expect(new URLSearchParams(update.body as string).get('SmsUrl')).toBe(WEBHOOK_URL);
 		expect(staticData).toMatchObject({
 			phoneNumberSid: 'PN1',
-			previousSmsUrl: 'https://old.example.com/sms',
+			hook: 'sms',
+			previousUrl: 'https://old.example.com/sms',
 		});
 	});
 
-	it('still restores a number after the event was switched to message status', async () => {
+	it('restores a number set up by 0.4.x, even after the event was switched', async () => {
 		const { context, httpRequestWithAuthentication, staticData } = hookContext(
 			{ event: 'messageStatus' },
 			{ phoneNumberSid: 'PN1', previousSmsUrl: 'https://old.example.com/sms' },
@@ -226,6 +273,46 @@ describe('webhook methods', () => {
 		const restore = (httpRequestWithAuthentication.mock.calls[1] as unknown[])[1] as IDataObject;
 		expect(new URLSearchParams(restore.body as string).get('SmsUrl')).toBe(
 			'https://old.example.com/sms',
+		);
+		expect(staticData).toEqual({});
+	});
+
+	it('sets the voice webhook for incoming calls, also in AU1', async () => {
+		const { context, httpRequestWithAuthentication, staticData } = hookContext(
+			{ event: 'incomingCall', phoneNumber: 'PN2' },
+			{},
+			'au1',
+		);
+		httpRequestWithAuthentication.mockResolvedValueOnce({
+			voice_url: 'https://demo.twilio.com/welcome/voice/',
+			voice_method: 'POST',
+		});
+
+		await hooks.create.call(context);
+
+		const update = (httpRequestWithAuthentication.mock.calls[1] as unknown[])[1] as IDataObject;
+		const body = new URLSearchParams(update.body as string);
+		expect(body.get('VoiceUrl')).toBe(WEBHOOK_URL);
+		expect(body.has('SmsUrl')).toBe(false);
+		expect(staticData).toMatchObject({
+			phoneNumberSid: 'PN2',
+			hook: 'voice',
+			previousUrl: 'https://demo.twilio.com/welcome/voice/',
+		});
+	});
+
+	it('restores the voice webhook on deactivation', async () => {
+		const { context, httpRequestWithAuthentication, staticData } = hookContext(
+			{ event: 'incomingCall', phoneNumber: 'PN2' },
+			{ phoneNumberSid: 'PN2', hook: 'voice', previousUrl: 'https://old.example.com/voice' },
+		);
+		httpRequestWithAuthentication.mockResolvedValueOnce({ voice_url: WEBHOOK_URL });
+
+		expect(await hooks.delete.call(context)).toBe(true);
+
+		const restore = (httpRequestWithAuthentication.mock.calls[1] as unknown[])[1] as IDataObject;
+		expect(new URLSearchParams(restore.body as string).get('VoiceUrl')).toBe(
+			'https://old.example.com/voice',
 		);
 		expect(staticData).toEqual({});
 	});

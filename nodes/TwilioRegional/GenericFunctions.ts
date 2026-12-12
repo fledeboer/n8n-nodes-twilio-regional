@@ -299,6 +299,25 @@ export function getTwilioErrorHint(error: unknown): string | undefined {
 	return hint ? `${hint} (Twilio error ${code}, ${link})` : `Twilio error ${code}: ${link}`;
 }
 
+/**
+ * Keeps `keys` of a Twilio resource. With `timeZone`, the fields in `dateKeys`
+ * are given as ISO 8601 in that time zone instead of Twilio's UTC format.
+ */
+function pickFields(
+	resource: IDataObject,
+	keys: readonly string[],
+	dateKeys: readonly string[],
+	timeZone?: string,
+): IDataObject {
+	const simple: IDataObject = {};
+	for (const key of keys) {
+		if (!(key in resource)) continue;
+		const date = timeZone && dateKeys.includes(key) ? parseTwilioDate(resource[key]) : undefined;
+		simple[key] = date && timeZone ? formatInTimeZone(date, timeZone) : resource[key];
+	}
+	return simple;
+}
+
 const SIMPLE_MESSAGE_KEYS = [
 	'sid',
 	'status',
@@ -314,20 +333,30 @@ const SIMPLE_MESSAGE_KEYS = [
 	'messaging_service_sid',
 	'date_created',
 	'date_sent',
-] as const;
+];
 
-const DATE_KEYS = new Set<string>(['date_created', 'date_sent']);
-
-/**
- * The fields of a Message resource most workflows need. With `timeZone`, the
- * dates are given as ISO 8601 in that time zone instead of Twilio's UTC format.
- */
+/** The fields of a Message resource most workflows need. */
 export function simplifyMessage(message: IDataObject, timeZone?: string): IDataObject {
-	const simple: IDataObject = {};
-	for (const key of SIMPLE_MESSAGE_KEYS) {
-		if (!(key in message)) continue;
-		const date = timeZone && DATE_KEYS.has(key) ? parseTwilioDate(message[key]) : undefined;
-		simple[key] = date && timeZone ? formatInTimeZone(date, timeZone) : message[key];
-	}
-	return simple;
+	return pickFields(message, SIMPLE_MESSAGE_KEYS, ['date_created', 'date_sent'], timeZone);
+}
+
+const SIMPLE_CALL_KEYS = [
+	'sid',
+	'status',
+	'direction',
+	'from',
+	'to',
+	'duration',
+	'price',
+	'price_unit',
+	'answered_by',
+	'parent_call_sid',
+	'date_created',
+	'start_time',
+	'end_time',
+];
+
+/** The fields of a Call resource most workflows need. */
+export function simplifyCall(call: IDataObject, timeZone?: string): IDataObject {
+	return pickFields(call, SIMPLE_CALL_KEYS, ['date_created', 'start_time', 'end_time'], timeZone);
 }

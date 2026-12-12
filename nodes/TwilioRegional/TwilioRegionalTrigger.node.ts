@@ -19,25 +19,29 @@ import {
 	twilioApiRequestAllItems,
 } from './GenericFunctions';
 import type { TwilioRegionalCredentials } from './GenericFunctions';
+import { SAY_LANGUAGES } from './descriptions/CallDescription';
+import { dialTwiml, EMPTY_TWIML, rejectTwiml, replyTwiml, sayTwiml } from './TwiML';
 
-const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
+export { replyTwiml };
 
-export type TriggerEvent = 'incomingMessage' | 'messageStatus';
+export type TriggerEvent = 'incomingMessage' | 'messageStatus' | 'incomingCall';
 export type ReplyMode = 'none' | 'text';
+export type CallResponse = 'hangUp' | 'say' | 'dial' | 'reject';
 
-function escapeXml(text: string): string {
-	return text
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;')
-		.replace(/'/g, '&apos;');
-}
+/** The phone number webhook a trigger event uses. */
+const NUMBER_HOOKS = {
+	sms: { urlField: 'sms_url', methodField: 'sms_method', urlParam: 'SmsUrl', methodParam: 'SmsMethod' },
+	voice: {
+		urlField: 'voice_url',
+		methodField: 'voice_method',
+		urlParam: 'VoiceUrl',
+		methodParam: 'VoiceMethod',
+	},
+} as const;
+type NumberHook = keyof typeof NUMBER_HOOKS;
 
-/** TwiML that answers an incoming SMS with `text`. */
-export function replyTwiml(text: string): string {
-	return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml(text)}</Message></Response>`;
-}
+const hookFor = (event: TriggerEvent): NumberHook | undefined =>
+	event === 'incomingMessage' ? 'sms' : event === 'incomingCall' ? 'voice' : undefined;
 
 function getEvent(context: IHookFunctions | IWebhookFunctions): TriggerEvent {
 	return context.getNodeParameter('event', 'incomingMessage') as TriggerEvent;
@@ -72,8 +76,33 @@ function candidateUrls(context: IWebhookFunctions): string[] {
 	return Array.from(urls);
 }
 
+/** The TwiML answer to an incoming call. */
+function callResponseTwiml(context: IWebhookFunctions): string {
+	const callResponse = context.getNodeParameter('callResponse', 'say') as CallResponse;
+	if (callResponse === 'say') {
+		const text = context.getNodeParameter('callSayText', '') as string;
+		if (!text.trim()) return EMPTY_TWIML;
+		return sayTwiml(
+			text,
+			context.getNodeParameter('callSayLanguage', 'de-DE') as string,
+			String((context.getNodeParameter('callSayOptions', {}) as IDataObject).voice ?? ''),
+		);
+	}
+	if (callResponse === 'dial') {
+		const number = context.getNodeParameter('dialNumber', '') as string;
+		return number.trim() ? dialTwiml(number) : EMPTY_TWIML;
+	}
+	if (callResponse === 'reject') return rejectTwiml();
+	// An empty response answers the call and hangs up.
+	return EMPTY_TWIML;
+}
+
 const showForIncoming = { show: { event: ['incomingMessage'] } };
 const showForStatus = { show: { event: ['messageStatus'] } };
+const showForCall = { show: { event: ['incomingCall'] } };
+const showForCallResponse = (response: CallResponse[]) => ({
+	show: { event: ['incomingCall'], callResponse: response },
+});
 
 export class TwilioRegionalTrigger implements INodeType {
 	description: INodeTypeDescription = {
@@ -83,9 +112,9 @@ export class TwilioRegionalTrigger implements INodeType {
 		group: ['trigger'],
 		version: 1,
 		subtitle:
-			'={{$parameter["event"] === "messageStatus" ? "On message status" : "On new SMS"}}',
+			'={{$parameter["event"] === "messageStatus" ? "On message status" : $parameter["event"] === "incomingCall" ? "On incoming call" : "On new SMS"}}',
 		description:
-			'Starts the workflow when an SMS arrives at a Twilio phone number or the delivery status of a message changes, in the Region of your choice (US1, IE1)',
+			'Starts the workflow when an SMS or a call arrives at a Twilio phone number, or the delivery status of a message changes, in the Region of your choice',
 		defaults: {
 			name: 'Twilio Regional Trigger',
 		},
@@ -116,6 +145,11 @@ export class TwilioRegionalTrigger implements INodeType {
 						name: 'Incoming SMS',
 						value: 'incomingMessage',
 						description: 'An SMS arrives at one of your Twilio phone numbers',
+					},
+					{
+						name: 'Incoming Call',
+						value: 'incomingCall',
+						description: 'A call arrives at one of your Twilio phone numbers (also in AU1)',
 					},
 					{
 						name: 'Message Status',
@@ -151,9 +185,9 @@ export class TwilioRegionalTrigger implements INodeType {
 				},
 				required: true,
 				default: '',
-				displayOptions: showForIncoming,
+				displayOptions: { show: { event: ['incomingMessage', 'incomingCall'] } },
 				description:
-					'The Twilio phone number to receive SMS on. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+					'The Twilio phone number to receive SMS or calls on. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 			},
 			{
 				displayName: 'Reply',
@@ -201,6 +235,98 @@ export class TwilioRegionalTrigger implements INodeType {
 				type: 'notice',
 				default: '',
 				displayOptions: showForIncoming,
+			},
+			{
+				displayName:
+					'While this workflow is active, the node sets the voice webhook ("A call comes in") of the selected phone number to this workflow and restores the previous webhook when the workflow is deactivated.',
+				name: 'callNotice',
+				type: 'notice',
+				default: '',
+				displayOptions: showForCall,
+			},
+			{
+				displayName: 'Response',
+				name: 'callResponse',
+				type: 'options',
+				noDataExpression: true,
+				required: true,
+				options: [
+					{
+						name: 'Forward Call',
+						value: 'dial',
+						description: 'Connect the caller to another number',
+					},
+					{
+						name: 'Hang Up',
+						value: 'hangUp',
+						description: 'Answer and end the call right away',
+					},
+					{
+						name: 'Read Text Aloud',
+						value: 'say',
+						description: 'Read a text to the caller, then hang up',
+					},
+					{
+						name: 'Reject',
+						value: 'reject',
+						description: 'Reject the call without answering it, so it is not charged',
+					},
+				],
+				default: 'say',
+				displayOptions: showForCall,
+				description:
+					'What the caller gets. Twilio needs the answer right away, so expressions here cannot read the incoming call.',
+			},
+			{
+				displayName: 'Text',
+				name: 'callSayText',
+				type: 'string',
+				typeOptions: {
+					rows: 2,
+				},
+				required: true,
+				default: '',
+				displayOptions: showForCallResponse(['say']),
+				description: 'The text read to the caller',
+			},
+			{
+				displayName: 'Language',
+				name: 'callSayLanguage',
+				type: 'options',
+				options: SAY_LANGUAGES,
+				required: true,
+				default: 'de-DE',
+				displayOptions: showForCallResponse(['say']),
+				description: 'The language the text is read in',
+			},
+			{
+				displayName: 'Options',
+				name: 'callSayOptions',
+				type: 'collection',
+				placeholder: 'Add option',
+				default: {},
+				displayOptions: showForCallResponse(['say']),
+				options: [
+					{
+						displayName: 'Voice',
+						name: 'voice',
+						type: 'string',
+						default: '',
+						placeholder: 'Polly.Vicki-Neural',
+						description:
+							"A Twilio text-to-speech voice for the language. Without this option, Twilio's default voice is used.",
+					},
+				],
+			},
+			{
+				displayName: 'Forward To',
+				name: 'dialNumber',
+				type: 'string',
+				required: true,
+				default: '',
+				placeholder: '+4915112345678',
+				displayOptions: showForCallResponse(['dial']),
+				description: 'The number the call is connected to, in E.164 format',
 			},
 			{
 				displayName: 'Options',
@@ -275,7 +401,9 @@ export class TwilioRegionalTrigger implements INodeType {
 			async checkExists(this: IHookFunctions): Promise<boolean> {
 				// Status callbacks are set per message or Messaging Service by the user:
 				// there is nothing to register.
-				if (getEvent(this) === 'messageStatus') return true;
+				const hook = hookFor(getEvent(this));
+				if (!hook) return true;
+				const { urlField, methodField } = NUMBER_HOOKS[hook];
 
 				const webhookUrl = this.getNodeWebhookUrl('default');
 				const phoneNumberSid = this.getNodeParameter('phoneNumber') as string;
@@ -287,13 +415,18 @@ export class TwilioRegionalTrigger implements INodeType {
 				);
 
 				return (
-					number.sms_url === webhookUrl && String(number.sms_method ?? '').toUpperCase() === 'POST'
+					number[urlField] === webhookUrl &&
+					String(number[methodField] ?? '').toUpperCase() === 'POST'
 				);
 			},
 
 			async create(this: IHookFunctions): Promise<boolean> {
-				await assertMessagingRegion.call(this);
-				if (getEvent(this) === 'messageStatus') return true;
+				const event = getEvent(this);
+				// Voice is offered in every Region, SMS is not.
+				if (event !== 'incomingCall') await assertMessagingRegion.call(this);
+				const hook = hookFor(event);
+				if (!hook) return true;
+				const { urlField, methodField, urlParam, methodParam } = NUMBER_HOOKS[hook];
 
 				const webhookUrl = this.getNodeWebhookUrl('default') as string;
 				const phoneNumberSid = this.getNodeParameter('phoneNumber') as string;
@@ -320,30 +453,38 @@ export class TwilioRegionalTrigger implements INodeType {
 				);
 
 				const staticData = this.getWorkflowStaticData('node');
-				if (number.sms_url !== webhookUrl) {
-					staticData.previousSmsUrl = (number.sms_url as string | null) ?? '';
-					staticData.previousSmsMethod = (number.sms_method as string | null) ?? 'POST';
+				if (number[urlField] !== webhookUrl) {
+					staticData.previousUrl = (number[urlField] as string | null) ?? '';
+					staticData.previousMethod = (number[methodField] as string | null) ?? 'POST';
 				}
 
 				await twilioApiRequest.call(this, 'POST', `/IncomingPhoneNumbers/${phoneNumberSid}.json`, {
-					SmsUrl: webhookUrl,
-					SmsMethod: 'POST',
+					[urlParam]: webhookUrl,
+					[methodParam]: 'POST',
 				});
 
 				staticData.phoneNumberSid = phoneNumberSid;
+				staticData.hook = hook;
 				return true;
 			},
 
 			async delete(this: IHookFunctions): Promise<boolean> {
 				const webhookUrl = this.getNodeWebhookUrl('default');
 				const staticData = this.getWorkflowStaticData('node');
-				// A number set up earlier is restored even if the event was switched since.
+				// Restore what was set up at activation, even if the event was switched since.
+				// Activations before 0.5.0 only stored previousSms* and always used the SMS hook.
+				const hook =
+					(staticData.hook as NumberHook | undefined) ??
+					(staticData.phoneNumberSid ? 'sms' : hookFor(getEvent(this)));
 				const phoneNumberSid =
 					(staticData.phoneNumberSid as string | undefined) ??
-					(getEvent(this) === 'incomingMessage'
-						? (this.getNodeParameter('phoneNumber') as string)
-						: undefined);
-				if (!phoneNumberSid) return true;
+					(hook ? (this.getNodeParameter('phoneNumber') as string) : undefined);
+				if (!hook || !phoneNumberSid) return true;
+				const { urlField, urlParam, methodParam } = NUMBER_HOOKS[hook];
+				const previousUrl = (staticData.previousUrl ?? staticData.previousSmsUrl ?? '') as string;
+				const previousMethod = (staticData.previousMethod ??
+					staticData.previousSmsMethod ??
+					'POST') as string;
 
 				try {
 					const number = await twilioApiRequest.call(
@@ -353,28 +494,35 @@ export class TwilioRegionalTrigger implements INodeType {
 					);
 
 					// Only touch the number if it still points at this workflow.
-					if (number.sms_url === webhookUrl) {
+					if (number[urlField] === webhookUrl) {
 						await twilioApiRequest.call(
 							this,
 							'POST',
 							`/IncomingPhoneNumbers/${phoneNumberSid}.json`,
 							{
-								SmsUrl: (staticData.previousSmsUrl as string | undefined) ?? '',
-								SmsMethod: (staticData.previousSmsMethod as string | undefined) ?? 'POST',
+								[urlParam]: previousUrl,
+								[methodParam]: previousMethod,
 							},
 						);
 					}
 				} catch (error) {
-					this.logger.warn('Could not restore the messaging webhook of the Twilio phone number', {
+					this.logger.warn('Could not restore the webhook of the Twilio phone number', {
 						phoneNumberSid,
 						error: (error as Error).message,
 					});
 					return false;
 				}
 
-				delete staticData.phoneNumberSid;
-				delete staticData.previousSmsUrl;
-				delete staticData.previousSmsMethod;
+				for (const key of [
+					'phoneNumberSid',
+					'hook',
+					'previousUrl',
+					'previousMethod',
+					'previousSmsUrl',
+					'previousSmsMethod',
+				]) {
+					delete staticData[key];
+				}
 				return true;
 			},
 		},
@@ -419,6 +567,14 @@ export class TwilioRegionalTrigger implements INodeType {
 
 		// 0.4.0 offered 'responseNode', which n8n's Respond to Webhook node rejects
 		// for community triggers. Any value other than 'text' sends no reply.
+		if (getEvent(this) === 'incomingCall') {
+			response.status(200).type('text/xml').send(callResponseTwiml(this));
+			return {
+				noWebhookResponse: true,
+				workflowData: [this.helpers.returnJsonArray(body)],
+			};
+		}
+
 		const reply = this.getNodeParameter('reply', 'none') as ReplyMode | string;
 
 		// Twilio expects TwiML. An empty response means "no reply message".
