@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Trigger: Die Antwort-Option *Using 'Respond to Webhook' Node* ist entfernt. n8ns *Respond to Webhook*-Node akzeptiert nur n8ns eigene Webhook-, Form-, Chat- und Wait-Nodes und brach mit „No Webhook node found in the workflow“ ab. Trigger, die noch auf diese Option gestellt sind, antworten Twilio jetzt mit leerem TwiML.
+- Für Antworten, die von der eingehenden SMS abhängen, weisen Node und README auf **SMS → Send** mit `To = {{ $json.From }}` hin.
+
 ## 0.4.0
 
 - Trigger: neue Auswahl **Trigger On** mit *Incoming SMS* (bisheriges Verhalten, Standard) und *Message Status*.

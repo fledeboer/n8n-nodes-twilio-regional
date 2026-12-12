@@ -105,13 +105,18 @@ describe('webhook: incoming SMS', () => {
 		expect(send).toHaveBeenCalledWith(EMPTY_TWIML);
 	});
 
-	it("leaves the answer to the 'Respond to Webhook' node", async () => {
+	it("answers with empty TwiML for the removed 'responseNode' setting of 0.4.0", async () => {
 		const { context, send } = webhookContext({ reply: 'responseNode' }, incomingSms, sign(incomingSms));
 
 		const result = await new TwilioRegionalTrigger().webhook.call(context);
 
-		expect(send).not.toHaveBeenCalled();
-		expect(result).toEqual({ workflowData: [[{ json: incomingSms }]] });
+		expect(send).toHaveBeenCalledWith(EMPTY_TWIML);
+		expect(result).toEqual({ noWebhookResponse: true, workflowData: [[{ json: incomingSms }]] });
+	});
+
+	it('always answers Twilio right away', () => {
+		const [webhook] = new TwilioRegionalTrigger().description.webhooks ?? [];
+		expect(webhook.responseMode).toBe('onReceived');
 	});
 });
 

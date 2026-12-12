@@ -128,10 +128,12 @@ Each incoming SMS produces one item with the fields Twilio sends, for example
 - **Reply With Text**: a fixed reply, sent right away. Expressions in the text
   cannot read the incoming SMS, because the reply goes out before the workflow
   runs.
-- **Using 'Respond to Webhook' Node**: the workflow builds the reply. Answer
-  with TwiML and the header `Content-Type: text/xml`, for example
-  `<Response><Message>Thanks!</Message></Response>`, within 15 seconds;
-  Twilio gives up after that.
+
+For a reply that depends on the incoming SMS (or takes longer to build), add
+the **Twilio Regional** node with **SMS → Send** to the workflow and set **To**
+to `{{ $json.From }}` and **From** to `{{ $json.To }}` of the trigger item.
+n8n's *Respond to Webhook* node cannot be used: it only works with n8n's own
+Webhook, Form, Chat and Wait nodes.
 
 ### Message Status
 

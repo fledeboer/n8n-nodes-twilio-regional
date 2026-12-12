@@ -86,10 +86,10 @@ Ziel: Workflows können auf Zustellstatus reagieren und automatisch antworten.
   - Variante a (Status Callback eines Messaging Service automatisch setzen) bleibt eine mögliche Erweiterung, sobald die Messaging API v1 in IE1 geklärt ist.
 - [x] Filter für Statuswerte (*Options → Statuses*)
 - [x] **Reply With Text**: feste Antwort als TwiML `<Message>`. Expressions können die eingehende SMS nicht lesen, weil die Antwort vor dem Workflow rausgeht.
-- [x] **Using 'Respond to Webhook' Node** für dynamische Antworten
+- [ ] ~~Using 'Respond to Webhook' Node~~: in 0.4.1 wieder entfernt. n8ns Respond-to-Webhook-Node akzeptiert nur die eingebauten Trigger (Webhook, Form, Chat, Wait). Dynamische Antworten laufen über **SMS → Send**.
 - [ ] ~~MMS-Medien herunterladen~~: entfällt, MMS gibt es in IE1 nicht
 - [x] Tests: Signatur, beide Events, Antwortmodi, Registrieren und Wiederherstellen der Nummer
-- [ ] Manuell in IE1 prüfen: Eingang, Reply With Text, Respond to Webhook, Status-Callback
+- [ ] Manuell in IE1 prüfen: Eingang, Reply With Text, Status-Callback
 
 **Fertig, wenn:** Eingang, Status und Auto-Reply in IE1 manuell geprüft sind und ein bestehender Workflow aus 0.1.x unverändert weiterläuft.
 

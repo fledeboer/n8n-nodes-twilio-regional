@@ -23,7 +23,7 @@ import type { TwilioRegionalCredentials } from './GenericFunctions';
 const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
 
 export type TriggerEvent = 'incomingMessage' | 'messageStatus';
-export type ReplyMode = 'none' | 'text' | 'responseNode';
+export type ReplyMode = 'none' | 'text';
 
 function escapeXml(text: string): string {
 	return text
@@ -101,8 +101,7 @@ export class TwilioRegionalTrigger implements INodeType {
 			{
 				name: 'default',
 				httpMethod: 'POST',
-				responseMode:
-					'={{$parameter["event"] !== "messageStatus" && $parameter["reply"] === "responseNode" ? "responseNode" : "onReceived"}}',
+				responseMode: 'onReceived',
 				path: 'webhook',
 			},
 		],
@@ -173,12 +172,6 @@ export class TwilioRegionalTrigger implements INodeType {
 						value: 'text',
 						description: 'Send a fixed reply to the sender right away',
 					},
-					{
-						name: "Using 'Respond to Webhook' Node",
-						value: 'responseNode',
-						description:
-							'Build the reply in the workflow. The node must answer with TwiML within 15 seconds.',
-					},
 				],
 				default: 'none',
 				displayOptions: showForIncoming,
@@ -199,20 +192,15 @@ export class TwilioRegionalTrigger implements INodeType {
 					},
 				},
 				description:
-					"The text sent back to the sender. Expressions cannot read the incoming SMS here; for a reply that depends on it, use the 'Respond to Webhook' option.",
+					'The text sent back to the sender. Expressions cannot read the incoming SMS here, because the reply goes out before the workflow runs.',
 			},
 			{
 				displayName:
-					'Answer with TwiML, e.g. Respond With: Text, Response Body: &lt;Response&gt;&lt;Message&gt;Thanks!&lt;/Message&gt;&lt;/Response&gt; and the header Content-Type: text/xml. Twilio waits at most 15 seconds.',
-				name: 'responseNodeNotice',
+					'For a reply that depends on the incoming SMS, add the Twilio Regional node (SMS → Send) to the workflow and set "To" to the From field of the incoming SMS (expression $json.From).',
+				name: 'dynamicReplyNotice',
 				type: 'notice',
 				default: '',
-				displayOptions: {
-					show: {
-						event: ['incomingMessage'],
-						reply: ['responseNode'],
-					},
-				},
+				displayOptions: showForIncoming,
 			},
 			{
 				displayName: 'Options',
@@ -429,12 +417,9 @@ export class TwilioRegionalTrigger implements INodeType {
 			};
 		}
 
-		const reply = this.getNodeParameter('reply', 'none') as ReplyMode;
-
-		// The 'Respond to Webhook' node answers Twilio once the workflow has run.
-		if (reply === 'responseNode') {
-			return { workflowData: [this.helpers.returnJsonArray(body)] };
-		}
+		// 0.4.0 offered 'responseNode', which n8n's Respond to Webhook node rejects
+		// for community triggers. Any value other than 'text' sends no reply.
+		const reply = this.getNodeParameter('reply', 'none') as ReplyMode | string;
 
 		// Twilio expects TwiML. An empty response means "no reply message".
 		const replyText = reply === 'text' ? (this.getNodeParameter('replyText', '') as string) : '';
