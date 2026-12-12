@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-twilio-regional",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "n8n community node for Twilio SMS with Region selection (US1, IE1, AU1): send SMS and trigger workflows on incoming SMS",
 	"license": "MIT",
 	"homepage": "https://github.com/fledeboer/n8n-nodes-twilio-regional#readme",
@@ -28,7 +28,8 @@
 		"lint": "n8n-node lint",
 		"lint:fix": "n8n-node lint --fix",
 		"release": "n8n-node release",
-		"prepublishOnly": "n8n-node prerelease"
+		"prepublishOnly": "n8n-node prerelease",
+		"test": "vitest run"
 	},
 	"files": [
 		"dist"
@@ -49,7 +50,8 @@
 		"eslint": "9.32.0",
 		"prettier": "3.6.2",
 		"release-it": "^21.1.0",
-		"typescript": "5.9.2"
+		"typescript": "5.9.2",
+		"vitest": "^5.1.2"
 	},
 	"peerDependencies": {
 		"n8n-workflow": "*"

@@ -1,5 +1,4 @@
 import type {
-	IDataObject,
 	IHookFunctions,
 	ILoadOptionsFunctions,
 	INodePropertyOptions,
@@ -15,6 +14,7 @@ import {
 	getSigningToken,
 	isValidTwilioSignature,
 	twilioApiRequest,
+	twilioApiRequestAllItems,
 } from './GenericFunctions';
 import type { TwilioRegionalCredentials } from './GenericFunctions';
 
@@ -112,14 +112,11 @@ export class TwilioRegionalTrigger implements INodeType {
 	methods = {
 		loadOptions: {
 			async getPhoneNumbers(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
-				const response = await twilioApiRequest.call(
+				const numbers = await twilioApiRequestAllItems.call(
 					this,
-					'GET',
+					'incoming_phone_numbers',
 					'/IncomingPhoneNumbers.json',
-					{},
-					{ PageSize: 1000 },
 				);
-				const numbers = (response.incoming_phone_numbers as IDataObject[] | undefined) ?? [];
 				return numbers
 					.map((number) => {
 						const phoneNumber = String(number.phone_number ?? '');

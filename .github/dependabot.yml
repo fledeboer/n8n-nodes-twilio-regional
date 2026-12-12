@@ -7,6 +7,12 @@ updates:
     groups:
       minor-and-patch:
         update-types: ['minor', 'patch']
+    # @n8n/node-cli sets the supported TypeScript and ESLint major versions.
+    ignore:
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'eslint'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: 'github-actions'
     directory: '/'

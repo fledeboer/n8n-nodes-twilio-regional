@@ -33,9 +33,29 @@ const API_HOSTS: Record<TwilioRegion, string> = {
 	au1: 'api.sydney.au1.twilio.com',
 };
 
-export function getApiBaseUrl(region: string | undefined): string {
+export function getApiOrigin(region: string | undefined): string {
 	const host = API_HOSTS[(region ?? 'us1') as TwilioRegion] ?? API_HOSTS.us1;
-	return `https://${host}/2010-04-01`;
+	return `https://${host}`;
+}
+
+export function getApiBaseUrl(region: string | undefined): string {
+	return `${getApiOrigin(region)}/2010-04-01`;
+}
+
+/**
+ * Encodes a request body the way Twilio expects it. An array becomes one
+ * entry per element under the same name (e.g. several MediaUrl values);
+ * undefined and null are left out.
+ */
+export function encodeFormBody(body: IDataObject): string {
+	const form = new URLSearchParams();
+	for (const [key, value] of Object.entries(body)) {
+		const values = Array.isArray(value) ? value : [value];
+		for (const entry of values) {
+			if (entry !== undefined && entry !== null) form.append(key, String(entry));
+		}
+	}
+	return form.toString();
 }
 
 /** The token Twilio signs webhooks with, or an empty string if the credential has none. */
@@ -63,20 +83,26 @@ export async function twilioApiRequest(
 	qs: IDataObject = {},
 ): Promise<IDataObject> {
 	const credentials = await this.getCredentials<TwilioRegionalCredentials>(CREDENTIAL_NAME);
+	const url = `${getApiBaseUrl(credentials.region)}/Accounts/${credentials.accountSid}${endpoint}`;
+	return await requestUrl.call(this, method, url, body, qs);
+}
 
+async function requestUrl(
+	this: RequestContext,
+	method: IHttpRequestMethods,
+	url: string,
+	body: IDataObject = {},
+	qs: IDataObject = {},
+): Promise<IDataObject> {
 	const options: IHttpRequestOptions = {
 		method,
-		url: `${getApiBaseUrl(credentials.region)}/Accounts/${credentials.accountSid}${endpoint}`,
+		url,
 		qs,
 		json: true,
 	};
 
 	if (method !== 'GET' && Object.keys(body).length > 0) {
-		const form = new URLSearchParams();
-		for (const [key, value] of Object.entries(body)) {
-			if (value !== undefined && value !== null) form.append(key, String(value));
-		}
-		options.body = form.toString();
+		options.body = encodeFormBody(body);
 		options.headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
 	}
 
@@ -85,6 +111,44 @@ export async function twilioApiRequest(
 		CREDENTIAL_NAME,
 		options,
 	)) as IDataObject;
+}
+
+/** Twilio's largest page size for list resources. */
+const MAX_PAGE_SIZE = 1000;
+
+/**
+ * Reads a list resource page by page and returns the entries found under
+ * `propertyName` (e.g. "messages"). Follows `next_page_uri` until there are
+ * no more pages or `limit` entries have been collected.
+ */
+export async function twilioApiRequestAllItems(
+	this: RequestContext,
+	propertyName: string,
+	endpoint: string,
+	qs: IDataObject = {},
+	limit?: number,
+): Promise<IDataObject[]> {
+	const credentials = await this.getCredentials<TwilioRegionalCredentials>(CREDENTIAL_NAME);
+	const pageSize = limit !== undefined ? Math.min(Math.max(limit, 1), MAX_PAGE_SIZE) : MAX_PAGE_SIZE;
+	const items: IDataObject[] = [];
+
+	let response = await twilioApiRequest.call(this, 'GET', endpoint, {}, { ...qs, PageSize: pageSize });
+
+	for (;;) {
+		items.push(...((response[propertyName] as IDataObject[] | undefined) ?? []));
+
+		if (limit !== undefined && items.length >= limit) return items.slice(0, limit);
+
+		const nextPageUri = response.next_page_uri as string | null | undefined;
+		if (!nextPageUri) return items;
+
+		// The next page URI already carries every query parameter.
+		response = await requestUrl.call(
+			this,
+			'GET',
+			`${getApiOrigin(credentials.region)}${nextPageUri}`,
+		);
+	}
 }
 
 /**

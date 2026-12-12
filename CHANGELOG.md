@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+- Unit-Tests mit vitest für Regions-URLs, Signaturprüfung, Form-Encoding und Pagination; Tests laufen in der CI.
+- Request-Bodys dürfen jetzt Parameter mehrfach enthalten (Arrays, z. B. für `MediaUrl`).
+- Neuer Helfer `twilioApiRequestAllItems` folgt `next_page_uri` über alle Seiten.
+- Trigger: Die Auswahl der Telefonnummern lädt jetzt alle Seiten, nicht nur die ersten 1000 Nummern.
+- Entwicklung: `@n8n/node-cli` auf 1.6.0 aktualisiert; Dependabot ignoriert Major-Updates von TypeScript und ESLint.
+
 ## 0.1.1
 
 - Publish-Konfiguration: `publishConfig.access` auf `public` gesetzt, damit npm-Provenance für das erste (neue) Paket erzeugt werden kann.

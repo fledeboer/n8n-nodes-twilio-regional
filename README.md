@@ -109,6 +109,7 @@ The project uses n8n's `n8n-node` CLI.
 npm install
 npm run build
 npm run lint
+npm test      # runs the unit tests (vitest)
 npm run dev   # starts n8n with the node loaded (needs Docker)
 ```
 
