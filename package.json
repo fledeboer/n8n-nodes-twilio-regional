@@ -1,7 +1,7 @@
 {
 	"name": "n8n-nodes-twilio-regional",
-	"version": "0.3.0",
-	"description": "n8n community node for Twilio SMS with Region selection (US1, IE1): send, get and delete SMS and trigger workflows on incoming SMS",
+	"version": "0.4.0",
+	"description": "n8n community node for Twilio SMS with Region selection (US1, IE1): send, get and delete SMS, trigger workflows on incoming SMS and delivery status",
 	"license": "MIT",
 	"homepage": "https://github.com/fledeboer/n8n-nodes-twilio-regional#readme",
 	"keywords": [

@@ -110,15 +110,44 @@ link to Twilio's error reference.
 
 ## Twilio Regional Trigger node
 
+**Trigger On** decides what starts the workflow.
+
+### Incoming SMS
+
 Pick one of your phone numbers. While the workflow is active, the node sets
 the number's messaging webhook ("A message comes in") to the workflow's webhook
 URL through the Twilio API. When you deactivate the workflow it puts the
 previous webhook back, unless someone changed it in the meantime.
 
 Each incoming SMS produces one item with the fields Twilio sends, for example
-`From`, `To`, `Body`, `MessageSid` and `NumSegments`. The node answers Twilio
-with an empty TwiML response, so no reply SMS is sent. To reply, use the
-Twilio Regional node later in the workflow.
+`From`, `To`, `Body`, `MessageSid` and `NumSegments`.
+
+**Reply** decides what the sender gets back:
+
+- **No Reply** (default): an empty TwiML response, no SMS is sent.
+- **Reply With Text**: a fixed reply, sent right away. Expressions in the text
+  cannot read the incoming SMS, because the reply goes out before the workflow
+  runs.
+- **Using 'Respond to Webhook' Node**: the workflow builds the reply. Answer
+  with TwiML and the header `Content-Type: text/xml`, for example
+  `<Response><Message>Thanks!</Message></Response>`, within 15 seconds;
+  Twilio gives up after that.
+
+### Message Status
+
+Starts the workflow whenever Twilio reports a delivery status change of a
+message, for example `queued`, `sent`, `delivered`, `failed` or `undelivered`.
+The node does not change anything in your Twilio account. Instead, copy the
+trigger's **Production URL** into one of these:
+
+- **Status Callback URL** (Options) of the Twilio Regional node, for the
+  messages it sends, or
+- the status callback of a Messaging Service in the Twilio Console, for every
+  message of that service.
+
+Each status change produces one item with Twilio's fields, for example
+`MessageSid`, `MessageStatus`, `To`, `ErrorCode`. **Options → Statuses** limits
+the workflow to some statuses, for example only `failed` and `undelivered`.
 
 ### Signature validation
 

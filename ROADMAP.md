@@ -77,20 +77,19 @@ nicht unterstützt gekennzeichnet.
 - [x] Filter *Status* und *Direction* (im Node gefiltert, weil die API sie nicht kennt)
 
 
-## Phase 2 – Trigger erweitern (0.4.0)
+## Phase 2 – Trigger erweitern (0.4.0) ✅
 
 Ziel: Workflows können auf Zustellstatus reagieren und automatisch antworten.
 
-- [ ] Parameter **Event** im Trigger: `Incoming Message` (Default, bisheriges Verhalten) | `Message Status`
-- [ ] **Message Status**: Hier ist eine Entscheidung nötig, wie der Callback registriert wird:
-  - a) **Messaging Service** wählen, dann den `StatusCallback` des Service setzen und wiederherstellen (Messaging API v1, eigener Host `messaging.{edge}.{region}.twilio.com`, in den Regionen verifizieren)
-  - b) Kein Auto-Setup: Der Trigger zeigt seine URL an, und der Nutzer trägt sie im Send-Node unter *Status Callback URL* ein
-  - Empfehlung: zuerst b), weil es einfach und überall lauffähig ist. a) folgt, sobald die Verfügbarkeit in den Regionen geklärt ist.
-- [ ] Filter für Statuswerte (`delivered`, `failed`, `undelivered`, …)
-- [ ] **Auto-Reply**: optionale Antwort im Trigger, als TwiML `<Message>` (Text mit Expressions)
-- [ ] Optional: Response-Modus „Antwort aus dem Workflow“ (`responseMode: 'responseNode'`) für dynamische Antworten
-- [ ] Bei MMS-Eingang (nur US1): Medien (`MediaUrl0..n`) optional als Binärdaten herunterladen
-- [ ] Tests: Webhook-Handler mit gültiger und ungültiger Signatur sowie für beide Events
+- [x] Parameter **Trigger On**: `Incoming SMS` (Default, bisheriges Verhalten) | `Message Status`
+- [x] **Message Status**, Entscheidung vom 12.12.2026: Variante b, kein Auto-Setup. Der Nutzer trägt die Production URL als *Status Callback URL* ein (Node oder Messaging Service).
+  - Variante a (Status Callback eines Messaging Service automatisch setzen) bleibt eine mögliche Erweiterung, sobald die Messaging API v1 in IE1 geklärt ist.
+- [x] Filter für Statuswerte (*Options → Statuses*)
+- [x] **Reply With Text**: feste Antwort als TwiML `<Message>`. Expressions können die eingehende SMS nicht lesen, weil die Antwort vor dem Workflow rausgeht.
+- [x] **Using 'Respond to Webhook' Node** für dynamische Antworten
+- [ ] ~~MMS-Medien herunterladen~~: entfällt, MMS gibt es in IE1 nicht
+- [x] Tests: Signatur, beide Events, Antwortmodi, Registrieren und Wiederherstellen der Nummer
+- [ ] Manuell in IE1 prüfen: Eingang, Reply With Text, Respond to Webhook, Status-Callback
 
 **Fertig, wenn:** Eingang, Status und Auto-Reply in IE1 manuell geprüft sind und ein bestehender Workflow aus 0.1.x unverändert weiterläuft.
 
@@ -119,5 +118,5 @@ Vorher klären: Voice-API-Verfügbarkeit und Einschränkungen in IE1/AU1 laut Tw
 |---|---|---|
 | 1 | ~~Test-Framework~~ → entschieden: vitest | Phase 0 |
 | 2 | ~~Ressource umbenennen~~ → entschieden: bleibt „SMS“ | Phase 1 |
-| 3 | Status-Callback per Messaging Service automatisch registrieren (a) oder manuell (b)? | Phase 2 |
+| 3 | ~~Status-Callback~~ → entschieden: manuell (b) | Phase 2 |
 | 4 | Ist Voice überhaupt nötig, oder reicht Messaging? | vor Phase 3 |

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Trigger: neue Auswahl **Trigger On** mit *Incoming SMS* (bisheriges Verhalten, Standard) und *Message Status*.
+- *Message Status* startet den Workflow bei Statusänderungen einer Nachricht. Die Production URL wird von Hand als Status Callback URL eingetragen (im Node oder im Messaging Service); der Trigger ändert am Twilio-Konto nichts. Mit *Options → Statuses* lässt sich auf einzelne Statuswerte filtern.
+- *Incoming SMS*: neue Auswahl **Reply** mit *No Reply* (Standard), *Reply With Text* (feste Antwort per TwiML) und *Using 'Respond to Webhook' Node*.
+- Wechselt ein aktiver Trigger von *Incoming SMS* zu *Message Status*, wird der Webhook der Telefonnummer beim Deaktivieren trotzdem wiederhergestellt.
+
 ## 0.3.0
 
 - Get Many: neue Filter **Status** und **Direction** (Twilio kann danach nicht filtern, der Node filtert die gelesenen Seiten selbst; *Limit* zählt nur Treffer).

@@ -1,4 +1,5 @@
 import type {
+	IDataObject,
 	IHookFunctions,
 	ILoadOptionsFunctions,
 	INodePropertyOptions,
@@ -20,6 +21,27 @@ import {
 import type { TwilioRegionalCredentials } from './GenericFunctions';
 
 const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
+
+export type TriggerEvent = 'incomingMessage' | 'messageStatus';
+export type ReplyMode = 'none' | 'text' | 'responseNode';
+
+function escapeXml(text: string): string {
+	return text
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&apos;');
+}
+
+/** TwiML that answers an incoming SMS with `text`. */
+export function replyTwiml(text: string): string {
+	return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml(text)}</Message></Response>`;
+}
+
+function getEvent(context: IHookFunctions | IWebhookFunctions): TriggerEvent {
+	return context.getNodeParameter('event', 'incomingMessage') as TriggerEvent;
+}
 
 /**
  * Every URL Twilio may have signed for this request. A test run arrives on a
@@ -50,6 +72,9 @@ function candidateUrls(context: IWebhookFunctions): string[] {
 	return Array.from(urls);
 }
 
+const showForIncoming = { show: { event: ['incomingMessage'] } };
+const showForStatus = { show: { event: ['messageStatus'] } };
+
 export class TwilioRegionalTrigger implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Twilio Regional Trigger',
@@ -57,9 +82,10 @@ export class TwilioRegionalTrigger implements INodeType {
 		icon: { light: 'file:twilioRegional.svg', dark: 'file:twilioRegional.dark.svg' },
 		group: ['trigger'],
 		version: 1,
-		subtitle: 'On new SMS',
+		subtitle:
+			'={{$parameter["event"] === "messageStatus" ? "On message status" : "On new SMS"}}',
 		description:
-			'Starts the workflow when an SMS arrives at a Twilio phone number, in the Region of your choice (US1, IE1)',
+			'Starts the workflow when an SMS arrives at a Twilio phone number or the delivery status of a message changes, in the Region of your choice (US1, IE1)',
 		defaults: {
 			name: 'Twilio Regional Trigger',
 		},
@@ -75,17 +101,47 @@ export class TwilioRegionalTrigger implements INodeType {
 			{
 				name: 'default',
 				httpMethod: 'POST',
-				responseMode: 'onReceived',
+				responseMode:
+					'={{$parameter["event"] !== "messageStatus" && $parameter["reply"] === "responseNode" ? "responseNode" : "onReceived"}}',
 				path: 'webhook',
 			},
 		],
 		properties: [
+			{
+				displayName: 'Trigger On',
+				name: 'event',
+				type: 'options',
+				noDataExpression: true,
+				options: [
+					{
+						name: 'Incoming SMS',
+						value: 'incomingMessage',
+						description: 'An SMS arrives at one of your Twilio phone numbers',
+					},
+					{
+						name: 'Message Status',
+						value: 'messageStatus',
+						description:
+							'The delivery status of a message changes (queued, sent, delivered, failed, …)',
+					},
+				],
+				default: 'incomingMessage',
+			},
 			{
 				displayName:
 					'While this workflow is active, the node sets the messaging webhook of the selected phone number to this workflow and restores the previous webhook when the workflow is deactivated. The phone number must be routed to the same Region as the credential.',
 				name: 'notice',
 				type: 'notice',
 				default: '',
+				displayOptions: showForIncoming,
+			},
+			{
+				displayName:
+					'Copy the Production URL of this trigger into "Status Callback URL" of the Twilio Regional node (Options), or into the status callback of a Messaging Service in the Twilio Console. Twilio then reports every status change of those messages here. Nothing is changed in your Twilio account.',
+				name: 'statusNotice',
+				type: 'notice',
+				default: '',
+				displayOptions: showForStatus,
 			},
 			{
 				displayName: 'Phone Number Name or ID',
@@ -96,8 +152,98 @@ export class TwilioRegionalTrigger implements INodeType {
 				},
 				required: true,
 				default: '',
+				displayOptions: showForIncoming,
 				description:
 					'The Twilio phone number to receive SMS on. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+			},
+			{
+				displayName: 'Reply',
+				name: 'reply',
+				type: 'options',
+				noDataExpression: true,
+				required: true,
+				options: [
+					{
+						name: 'No Reply',
+						value: 'none',
+						description: 'Answer Twilio with empty TwiML, the sender gets nothing',
+					},
+					{
+						name: 'Reply With Text',
+						value: 'text',
+						description: 'Send a fixed reply to the sender right away',
+					},
+					{
+						name: "Using 'Respond to Webhook' Node",
+						value: 'responseNode',
+						description:
+							'Build the reply in the workflow. The node must answer with TwiML within 15 seconds.',
+					},
+				],
+				default: 'none',
+				displayOptions: showForIncoming,
+			},
+			{
+				displayName: 'Reply Text',
+				name: 'replyText',
+				type: 'string',
+				typeOptions: {
+					rows: 2,
+				},
+				required: true,
+				default: '',
+				displayOptions: {
+					show: {
+						event: ['incomingMessage'],
+						reply: ['text'],
+					},
+				},
+				description:
+					"The text sent back to the sender. Expressions cannot read the incoming SMS here; for a reply that depends on it, use the 'Respond to Webhook' option.",
+			},
+			{
+				displayName:
+					'Answer with TwiML, e.g. Respond With: Text, Response Body: &lt;Response&gt;&lt;Message&gt;Thanks!&lt;/Message&gt;&lt;/Response&gt; and the header Content-Type: text/xml. Twilio waits at most 15 seconds.',
+				name: 'responseNodeNotice',
+				type: 'notice',
+				default: '',
+				displayOptions: {
+					show: {
+						event: ['incomingMessage'],
+						reply: ['responseNode'],
+					},
+				},
+			},
+			{
+				displayName: 'Options',
+				name: 'statusOptions',
+				type: 'collection',
+				placeholder: 'Add option',
+				default: {},
+				displayOptions: showForStatus,
+				options: [
+					{
+						displayName: 'Statuses',
+						name: 'statuses',
+						type: 'multiOptions',
+						options: [
+							{ name: 'Accepted', value: 'accepted' },
+							{ name: 'Canceled', value: 'canceled' },
+							{ name: 'Delivered', value: 'delivered' },
+							{ name: 'Failed', value: 'failed' },
+							{ name: 'Partially Delivered', value: 'partially_delivered' },
+							{ name: 'Queued', value: 'queued' },
+							{ name: 'Read', value: 'read' },
+							{ name: 'Scheduled', value: 'scheduled' },
+							{ name: 'Sending', value: 'sending' },
+							{ name: 'Sent', value: 'sent' },
+							{ name: 'Undelivered', value: 'undelivered' },
+						],
+						default: [],
+						description:
+							'Only start the workflow for these statuses. Without this option, every status change starts it.',
+					},
+				],
 			},
 			{
 				displayName: 'Validate Twilio Signature',
@@ -139,6 +285,10 @@ export class TwilioRegionalTrigger implements INodeType {
 	webhookMethods = {
 		default: {
 			async checkExists(this: IHookFunctions): Promise<boolean> {
+				// Status callbacks are set per message or Messaging Service by the user:
+				// there is nothing to register.
+				if (getEvent(this) === 'messageStatus') return true;
+
 				const webhookUrl = this.getNodeWebhookUrl('default');
 				const phoneNumberSid = this.getNodeParameter('phoneNumber') as string;
 
@@ -155,6 +305,8 @@ export class TwilioRegionalTrigger implements INodeType {
 
 			async create(this: IHookFunctions): Promise<boolean> {
 				await assertMessagingRegion.call(this);
+				if (getEvent(this) === 'messageStatus') return true;
+
 				const webhookUrl = this.getNodeWebhookUrl('default') as string;
 				const phoneNumberSid = this.getNodeParameter('phoneNumber') as string;
 				const validateSignature = this.getNodeParameter('validateSignature', true) as boolean;
@@ -197,9 +349,13 @@ export class TwilioRegionalTrigger implements INodeType {
 			async delete(this: IHookFunctions): Promise<boolean> {
 				const webhookUrl = this.getNodeWebhookUrl('default');
 				const staticData = this.getWorkflowStaticData('node');
+				// A number set up earlier is restored even if the event was switched since.
 				const phoneNumberSid =
 					(staticData.phoneNumberSid as string | undefined) ??
-					(this.getNodeParameter('phoneNumber') as string);
+					(getEvent(this) === 'incomingMessage'
+						? (this.getNodeParameter('phoneNumber') as string)
+						: undefined);
+				if (!phoneNumberSid) return true;
 
 				try {
 					const number = await twilioApiRequest.call(
@@ -257,8 +413,35 @@ export class TwilioRegionalTrigger implements INodeType {
 			}
 		}
 
+		if (getEvent(this) === 'messageStatus') {
+			// Twilio only needs a 2xx answer to a status callback.
+			response.status(200).type('text/xml').send(EMPTY_TWIML);
+
+			const statusOptions = this.getNodeParameter('statusOptions', {}) as IDataObject;
+			const statuses = (statusOptions.statuses as string[] | undefined) ?? [];
+			const status = String((body as IDataObject).MessageStatus ?? '');
+			if (statuses.length > 0 && !statuses.includes(status)) {
+				return { noWebhookResponse: true };
+			}
+			return {
+				noWebhookResponse: true,
+				workflowData: [this.helpers.returnJsonArray(body)],
+			};
+		}
+
+		const reply = this.getNodeParameter('reply', 'none') as ReplyMode;
+
+		// The 'Respond to Webhook' node answers Twilio once the workflow has run.
+		if (reply === 'responseNode') {
+			return { workflowData: [this.helpers.returnJsonArray(body)] };
+		}
+
 		// Twilio expects TwiML. An empty response means "no reply message".
-		response.status(200).type('text/xml').send(EMPTY_TWIML);
+		const replyText = reply === 'text' ? (this.getNodeParameter('replyText', '') as string) : '';
+		response
+			.status(200)
+			.type('text/xml')
+			.send(replyText.trim() ? replyTwiml(replyText) : EMPTY_TWIML);
 
 		return {
 			noWebhookResponse: true,
