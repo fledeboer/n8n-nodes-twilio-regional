@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Trigger, *Incoming Call*: neue Antworten **Connect via SIP** (SIP-URI, optional Benutzername/Passwort und eigene `X-`-Header, z. B. für einen ElevenLabs-Sprachagenten) und **Custom TwiML** (eigenes `<Response>`-Dokument).
+- SIP-URI und eigenes TwiML werden beim Aktivieren geprüft; fehlerhafte Angaben verhindern die Aktivierung mit einer verständlichen Meldung.
+- README: Anleitung für ElevenLabs per SIP-Trunk, mit Hinweis zur Datenresidenz.
+
 ## 0.5.0
 
 - Neue Ressource **Call** mit den Operationen **Make** (Text vorlesen, eigenes TwiML oder URL; Optionen Status Callback, Ring Timeout, Time Limit, Machine Detection, Record), **Get**, **Get Many** (Filter To, From, Status, Started After/Before/On in der Zeitzone des Workflows) und **Hang Up**.

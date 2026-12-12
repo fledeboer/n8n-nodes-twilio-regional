@@ -195,6 +195,29 @@ describe('webhook: incoming call', () => {
 		expect(result).toEqual({ noWebhookResponse: true, workflowData: [[{ json: incomingCall }]] });
 	});
 
+	it('connects to a voice agent via SIP', async () => {
+		const { twiml } = await answer({
+			callResponse: 'sip',
+			sipUri: 'sip:+4930123456@sip.rtc.elevenlabs.io:5061;transport=tls',
+			sipOptions: { headers: { header: [{ name: 'X-Source', value: 'n8n' }] } },
+		});
+
+		expect(twiml).toBe(
+			'<?xml version="1.0" encoding="UTF-8"?><Response><Dial><Sip>sip:+4930123456@sip.rtc.elevenlabs.io:5061;transport=tls?X-Source=n8n</Sip></Dial></Response>',
+		);
+	});
+
+	it('answers with custom TwiML, or hangs up if it is broken', async () => {
+		const custom = '<Response><Say>Moment</Say><Pause length="1"/></Response>';
+		expect((await answer({ callResponse: 'twiml', customTwiml: ` ${custom} ` })).twiml).toBe(custom);
+		expect((await answer({ callResponse: 'twiml', customTwiml: '<Say>kaputt</Say>' })).twiml).toBe(
+			EMPTY_TWIML,
+		);
+		expect((await answer({ callResponse: 'sip', sipUri: 'keine-sip-adresse' })).twiml).toBe(
+			EMPTY_TWIML,
+		);
+	});
+
 	it('forwards, rejects or hangs up', async () => {
 		expect((await answer({ callResponse: 'dial', dialNumber: ' +4930123456 ' })).twiml).toBe(
 			'<?xml version="1.0" encoding="UTF-8"?><Response><Dial>+4930123456</Dial></Response>',
@@ -315,6 +338,20 @@ describe('webhook methods', () => {
 			'https://old.example.com/voice',
 		);
 		expect(staticData).toEqual({});
+	});
+
+	it('refuses to activate with a broken SIP URI or TwiML', async () => {
+		const sip = hookContext({ event: 'incomingCall', phoneNumber: 'PN2', callResponse: 'sip', sipUri: '+4930123456' });
+		await expect(hooks.create.call(sip.context)).rejects.toThrow('is not a SIP URI');
+		expect(sip.httpRequestWithAuthentication).not.toHaveBeenCalled();
+
+		const twiml = hookContext({
+			event: 'incomingCall',
+			phoneNumber: 'PN2',
+			callResponse: 'twiml',
+			customTwiml: '<Say>Hallo</Say>',
+		});
+		await expect(hooks.create.call(twiml.context)).rejects.toThrow('single <Response>');
 	});
 
 	it('refuses to activate in AU1', async () => {

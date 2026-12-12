@@ -20,13 +20,23 @@ import {
 } from './GenericFunctions';
 import type { TwilioRegionalCredentials } from './GenericFunctions';
 import { SAY_LANGUAGES } from './descriptions/CallDescription';
-import { dialTwiml, EMPTY_TWIML, rejectTwiml, replyTwiml, sayTwiml } from './TwiML';
+import {
+	checkCustomTwiml,
+	checkSipTarget,
+	dialTwiml,
+	EMPTY_TWIML,
+	rejectTwiml,
+	replyTwiml,
+	sayTwiml,
+	sipTwiml,
+} from './TwiML';
+import type { SipOptions } from './TwiML';
 
 export { replyTwiml };
 
 export type TriggerEvent = 'incomingMessage' | 'messageStatus' | 'incomingCall';
 export type ReplyMode = 'none' | 'text';
-export type CallResponse = 'hangUp' | 'say' | 'dial' | 'reject';
+export type CallResponse = 'hangUp' | 'say' | 'dial' | 'reject' | 'sip' | 'twiml';
 
 /** The phone number webhook a trigger event uses. */
 const NUMBER_HOOKS = {
@@ -76,6 +86,31 @@ function candidateUrls(context: IWebhookFunctions): string[] {
 	return Array.from(urls);
 }
 
+function getSipOptions(context: IHookFunctions | IWebhookFunctions): SipOptions {
+	const options = context.getNodeParameter('sipOptions', {}) as IDataObject;
+	const headers = ((options.headers as IDataObject | undefined)?.header ?? []) as Array<{
+		name: string;
+		value: string;
+	}>;
+	return {
+		username: options.username as string | undefined,
+		password: options.password as string | undefined,
+		headers,
+	};
+}
+
+/** Checks the call response at activation, so a broken answer never reaches Twilio. */
+function checkCallResponse(context: IHookFunctions): void {
+	const callResponse = context.getNodeParameter('callResponse', 'say') as CallResponse;
+	let problem: string | undefined;
+	if (callResponse === 'sip') {
+		problem = checkSipTarget(context.getNodeParameter('sipUri', '') as string, getSipOptions(context));
+	} else if (callResponse === 'twiml') {
+		problem = checkCustomTwiml(context.getNodeParameter('customTwiml', '') as string);
+	}
+	if (problem) throw new NodeOperationError(context.getNode(), problem);
+}
+
 /** The TwiML answer to an incoming call. */
 function callResponseTwiml(context: IWebhookFunctions): string {
 	const callResponse = context.getNodeParameter('callResponse', 'say') as CallResponse;
@@ -93,6 +128,15 @@ function callResponseTwiml(context: IWebhookFunctions): string {
 		return number.trim() ? dialTwiml(number) : EMPTY_TWIML;
 	}
 	if (callResponse === 'reject') return rejectTwiml();
+	if (callResponse === 'sip') {
+		const uri = context.getNodeParameter('sipUri', '') as string;
+		const options = getSipOptions(context);
+		return checkSipTarget(uri, options) ? EMPTY_TWIML : sipTwiml(uri, options);
+	}
+	if (callResponse === 'twiml') {
+		const twiml = context.getNodeParameter('customTwiml', '') as string;
+		return checkCustomTwiml(twiml) ? EMPTY_TWIML : twiml.trim();
+	}
 	// An empty response answers the call and hangs up.
 	return EMPTY_TWIML;
 }
@@ -252,6 +296,16 @@ export class TwilioRegionalTrigger implements INodeType {
 				required: true,
 				options: [
 					{
+						name: 'Connect via SIP',
+						value: 'sip',
+						description: 'Connect the caller to a SIP endpoint, e.g. a voice agent such as ElevenLabs',
+					},
+					{
+						name: 'Custom TwiML',
+						value: 'twiml',
+						description: 'Answer with your own TwiML instructions',
+					},
+					{
 						name: 'Forward Call',
 						value: 'dial',
 						description: 'Connect the caller to another number',
@@ -327,6 +381,91 @@ export class TwilioRegionalTrigger implements INodeType {
 				placeholder: '+4915112345678',
 				displayOptions: showForCallResponse(['dial']),
 				description: 'The number the call is connected to, in E.164 format',
+			},
+			{
+				displayName: 'SIP URI',
+				name: 'sipUri',
+				type: 'string',
+				required: true,
+				default: '',
+				placeholder: 'sip:+4930123456@sip.rtc.elevenlabs.io:5061;transport=tls',
+				displayOptions: showForCallResponse(['sip']),
+				description:
+					'The SIP address to connect the caller to. For an ElevenLabs agent, import the number in ElevenLabs as SIP trunk first and use it before the @.',
+			},
+			{
+				displayName: 'SIP Options',
+				name: 'sipOptions',
+				type: 'collection',
+				placeholder: 'Add option',
+				default: {},
+				displayOptions: showForCallResponse(['sip']),
+				options: [
+					{
+						displayName: 'Password',
+						name: 'password',
+						type: 'string',
+						typeOptions: {
+							password: true,
+						},
+						default: '',
+						description: 'Password for SIP digest authentication, if the endpoint requires it',
+					},
+					{
+						displayName: 'SIP Headers',
+						name: 'headers',
+						type: 'fixedCollection',
+						typeOptions: {
+							multipleValues: true,
+						},
+						default: {},
+						placeholder: 'Add header',
+						description:
+							'Custom headers sent with the call, e.g. for a voice agent. Names must start with X-. Twilio adds the Call SID by itself.',
+						options: [
+							{
+								displayName: 'Header',
+								name: 'header',
+								values: [
+									{
+										displayName: 'Name',
+										name: 'name',
+										type: 'string',
+										default: '',
+										placeholder: 'X-Customer-ID',
+									},
+									{
+										displayName: 'Value',
+										name: 'value',
+										type: 'string',
+										default: '',
+									},
+								],
+							},
+						],
+					},
+					{
+						displayName: 'Username',
+						name: 'username',
+						type: 'string',
+						default: '',
+						description: 'Username for SIP digest authentication, if the endpoint requires it',
+					},
+				],
+			},
+			{
+				displayName: 'TwiML',
+				name: 'customTwiml',
+				type: 'string',
+				typeOptions: {
+					rows: 6,
+				},
+				required: true,
+				default: '',
+				placeholder: '<Response><Say language="de-DE">Hallo</Say></Response>',
+				displayOptions: showForCallResponse(['twiml']),
+				description:
+					'The TwiML answer to the call, as one &lt;Response&gt; element. Expressions cannot read the incoming call here.',
 			},
 			{
 				displayName: 'Options',
@@ -424,6 +563,7 @@ export class TwilioRegionalTrigger implements INodeType {
 				const event = getEvent(this);
 				// Voice is offered in every Region, SMS is not.
 				if (event !== 'incomingCall') await assertMessagingRegion.call(this);
+				if (event === 'incomingCall') checkCallResponse(this);
 				const hook = hookFor(event);
 				if (!hook) return true;
 				const { urlField, methodField, urlParam, methodParam } = NUMBER_HOOKS[hook];

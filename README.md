@@ -174,8 +174,33 @@ away and before the workflow runs:
 
 - **Read Text Aloud** (default): Twilio reads a text, then hangs up.
 - **Forward Call**: connects the caller to another number.
+- **Connect via SIP**: connects the caller to a SIP endpoint, for example a
+  voice agent. Optional: username and password for digest authentication, and
+  custom SIP headers (names start with `X-`, together at most 1,024
+  characters). Twilio adds the Call SID by itself.
+- **Custom TwiML**: your own TwiML, as one `<Response>` element, for anything
+  else, e.g. `<Connect><Stream>` to a WebSocket.
 - **Reject**: rejects the call without answering it.
 - **Hang Up**: answers and ends the call.
+
+The node checks the SIP URI and custom TwiML when the workflow is activated.
+
+#### Example: ElevenLabs voice agent
+
+1. In ElevenLabs, open **Telephony → Import number → From SIP Trunk**, enter
+   your Twilio number in E.164 format and assign the agent.
+2. In the trigger, choose **Incoming Call**, your number and **Response →
+   Connect via SIP** with
+   `sip:+4930123456@sip.rtc.elevenlabs.io:5061;transport=tls` (your number
+   before the `@`, with the same leading `+` as in ElevenLabs).
+3. Optional: pass data to the agent with SIP headers such as `X-Customer-ID`;
+   ElevenLabs offers them to the agent as dynamic variables.
+
+The call audio is then processed by ElevenLabs. ElevenLabs offers EU data
+residency only on Enterprise plans, with its own SIP address; see
+[ElevenLabs data residency](https://elevenlabs.io/docs/overview/administration/data-residency).
+Twilio does not list `<Dial><Sip>` among the features missing in IE1, but does
+not confirm it explicitly either.
 
 ### Message Status
 

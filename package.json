@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-twilio-regional",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"description": "n8n community node for Twilio with Region selection (US1, IE1, AU1): SMS, calls, and triggers for incoming SMS, calls and message status",
 	"license": "MIT",
 	"homepage": "https://github.com/fledeboer/n8n-nodes-twilio-regional#readme",

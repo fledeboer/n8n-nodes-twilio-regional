@@ -103,8 +103,14 @@ Entscheidung vom 12.12.2026: Voice wird gebaut. Laut Twilio-Doku gibt es Voice i
 - [x] „Text vorlesen“ erzeugt TwiML mit `<Say language="…" voice="…">`
 - [x] Trigger-Event **Incoming Call** (Nummer `VoiceUrl` setzen/wiederherstellen; Antwort: vorlesen, weiterleiten, ablehnen, auflegen)
 - [x] Tests und README
-- [ ] Manuell prüfen: Anruf in IE1 oder AU1 starten, eingehender Anruf mit jeder Antwort
+- [x] Manuell geprüft: alle Voice-Funktionen aus 0.5.0 funktionieren (Rückmeldung vom 12.12.2026)
 - [ ] Mögliche Erweiterung: Trigger-Event **Call Status** für die Status Callbacks von Anrufen
+
+**Nachtrag 0.6.0:** Anrufe an Sprachagenten weitergeben
+- [x] Antwort **Connect via SIP** (`<Dial><Sip>`, Digest-Auth, `X-`-Header), z. B. für ElevenLabs per SIP-Trunk
+- [x] Antwort **Custom TwiML**
+- [x] Prüfung von SIP-URI und TwiML beim Aktivieren
+- [ ] Manuell prüfen: SIP-Weiterleitung aus IE1 zu ElevenLabs
 
 ## Phase 4 – Verifizierung und Verbreitung
 
