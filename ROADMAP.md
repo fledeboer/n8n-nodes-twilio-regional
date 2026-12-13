@@ -155,7 +155,8 @@ dazu das Call-Status-Event und Nummern-Dropdowns.
 - [ ] Prüfen, dass `n8n-node cloud-support` den Status „eligible“ meldet
 - [ ] Den Node bei n8n zur Verifizierung einreichen (Creator Portal)
 - [ ] npm-Veröffentlichung auf **Trusted Publishing (OIDC)** umstellen und das Secret `NPM_TOKEN` entfernen
-- [ ] README mit Screenshots, Beispiel-Workflow (JSON) und Abschnitt zur Datenresidenz
+- [x] Beispiel-Workflows (JSON) in `examples/`, im README verlinkt; CHANGELOG auf Englisch (Verifizierungsrichtlinie „English only“)
+- [ ] README mit Screenshots und Abschnitt zur Datenresidenz
 - [ ] GitHub: Issue-Templates und automatische Release-Notes
 
 ## Offene Entscheidungen

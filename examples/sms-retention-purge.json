@@ -1,0 +1,40 @@
+{
+  "name": "Twilio Regional: redact SMS older than 30 days",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "triggerAtHour": 3 }]
+        }
+      },
+      "id": "7c2e3a4b-5d6f-4a1b-8c9d-0e1f2a3b4c01",
+      "name": "Every night at 3:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "resource": "sms",
+        "operation": "purge",
+        "purgeAction": "redact",
+        "olderThanDays": 30,
+        "dryRun": true,
+        "purgeFilters": {}
+      },
+      "id": "7c2e3a4b-5d6f-4a1b-8c9d-0e1f2a3b4c02",
+      "name": "Redact old SMS",
+      "type": "n8n-nodes-twilio-regional.twilioRegional",
+      "typeVersion": 1.1,
+      "position": [240, 0]
+    }
+  ],
+  "connections": {
+    "Every night at 3:00": {
+      "main": [[{ "node": "Redact old SMS", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

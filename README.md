@@ -286,6 +286,24 @@ traffic.
 If the number belongs to a Messaging Service, the service's inbound settings
 can take precedence over the number's webhook.
 
+## Example workflows
+
+The [`examples`](examples) folder holds workflows you can import into n8n:
+open a workflow, choose **⋯ → Import from File** (or paste the file's content
+into the canvas), then select your **Twilio Regional API** credential in each
+Twilio Regional node.
+
+- [`sms-auto-reply.json`](examples/sms-auto-reply.json): the trigger
+  (**Incoming SMS**) starts the workflow for every SMS that arrives at your
+  number, and **SMS → Send** answers the sender. *To* is
+  `{{ $json.From }}` and *From* is `{{ $json.To }}` of the trigger item. Pick
+  your phone number in the trigger, then activate the workflow.
+- [`sms-retention-purge.json`](examples/sms-retention-purge.json): a Schedule
+  Trigger runs every night at 3:00 and **SMS → Purge** redacts the text of all
+  messages older than 30 days. **Dry Run** is on, so the first runs only list
+  what would be redacted. Check the output, then turn Dry Run off. Use this to
+  enforce a retention period for message content.
+
 ## Limitations
 
 - SMS and calls only. WhatsApp and MMS are not covered.

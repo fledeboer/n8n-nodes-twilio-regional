@@ -1,0 +1,44 @@
+{
+  "name": "Twilio Regional: SMS auto-reply",
+  "nodes": [
+    {
+      "parameters": {
+        "event": "incomingMessage",
+        "phoneNumber": "",
+        "reply": "none"
+      },
+      "id": "5b0c1f7e-3d1a-4c55-9a51-0f2a6f3e9a01",
+      "name": "Incoming SMS",
+      "type": "n8n-nodes-twilio-regional.twilioRegionalTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "webhookId": "6f1d2c3b-8e4a-4b7c-9d0e-1a2b3c4d5e01"
+    },
+    {
+      "parameters": {
+        "resource": "sms",
+        "operation": "send",
+        "from": {
+          "__rl": true,
+          "mode": "number",
+          "value": "={{ $json.To }}"
+        },
+        "to": "={{ $json.From }}",
+        "message": "=Thanks for your message! We received: \"{{ $json.Body }}\""
+      },
+      "id": "5b0c1f7e-3d1a-4c55-9a51-0f2a6f3e9a02",
+      "name": "Reply via SMS",
+      "type": "n8n-nodes-twilio-regional.twilioRegional",
+      "typeVersion": 1.1,
+      "position": [240, 0]
+    }
+  ],
+  "connections": {
+    "Incoming SMS": {
+      "main": [[{ "node": "Reply via SMS", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
