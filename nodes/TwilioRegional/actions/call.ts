@@ -3,8 +3,9 @@ import { NodeOperationError } from 'n8n-workflow';
 
 import { simplifyCall, twilioApiRequest } from '../GenericFunctions';
 import { sayTwiml } from '../TwiML';
+import { purge } from './purge';
 import type { Operation } from './utils';
-import { getDateRange, getSid, listResources, readDateRange } from './utils';
+import { getDateRange, getSender, getSid, listResources, readDateRange } from './utils';
 
 const CALL_SID = /^CA[0-9a-fA-F]{32}$/;
 
@@ -43,7 +44,7 @@ async function make(this: IExecuteFunctions, i: number): Promise<IDataObject> {
 	const options = this.getNodeParameter('callOptions', i, {}) as IDataObject;
 
 	const body: IDataObject = {
-		From: (this.getNodeParameter('from', i) as string).trim(),
+		From: getSender(this, i),
 		To: (this.getNodeParameter('to', i) as string).trim(),
 		...getCallInstructions(this, i),
 	};
@@ -113,9 +114,41 @@ async function hangUp(this: IExecuteFunctions, i: number): Promise<IDataObject> 
 	});
 }
 
+async function remove(this: IExecuteFunctions, i: number): Promise<IDataObject> {
+	const sid = getCallSid(this, i);
+	await twilioApiRequest.call(this, 'DELETE', `/Calls/${sid}.json`);
+	return { sid, deleted: true };
+}
+
+/** Statuses of calls that have ended. Twilio only deletes those. */
+const ENDED_CALL_STATUSES = ['busy', 'canceled', 'completed', 'failed', 'no-answer'];
+
+async function purgeCalls(this: IExecuteFunctions, i: number): Promise<IDataObject[]> {
+	const filters = this.getNodeParameter('purgeFilters', i, {}) as IDataObject;
+	const qs: IDataObject = {};
+	if (filters.to) qs.To = String(filters.to).trim();
+	if (filters.from) qs.From = String(filters.from).trim();
+
+	return await purge.call(this, i, {
+		propertyName: 'calls',
+		endpoint: '/Calls.json',
+		qs,
+		dateParameter: 'StartTime',
+		dateField: 'start_time',
+		keep: (call) => ENDED_CALL_STATUSES.includes(String(call.status)),
+		summaryKeys: ['sid', 'start_time', 'direction', 'from', 'to', 'status'],
+		apply: async (call) => {
+			await twilioApiRequest.call(this, 'DELETE', `/Calls/${String(call.sid)}.json`);
+		},
+		result: 'deleted',
+	});
+}
+
 export const callOperations: Record<string, Operation> = {
 	make,
 	get,
 	getAll,
 	hangUp,
+	delete: remove,
+	purge: purgeCalls,
 };

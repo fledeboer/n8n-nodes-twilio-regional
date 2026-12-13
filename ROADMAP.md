@@ -104,13 +104,51 @@ Entscheidung vom 12.12.2026: Voice wird gebaut. Laut Twilio-Doku gibt es Voice i
 - [x] Trigger-Event **Incoming Call** (Nummer `VoiceUrl` setzen/wiederherstellen; Antwort: vorlesen, weiterleiten, ablehnen, auflegen)
 - [x] Tests und README
 - [x] Manuell geprüft: alle Voice-Funktionen aus 0.5.0 funktionieren (Rückmeldung vom 12.12.2026)
-- [ ] Mögliche Erweiterung: Trigger-Event **Call Status** für die Status Callbacks von Anrufen
+- [x] Trigger-Event **Call Status** → gebaut in 0.7.0
 
 **Nachtrag 0.6.0:** Anrufe an Sprachagenten weitergeben
 - [x] Antwort **Connect via SIP** (`<Dial><Sip>`, Digest-Auth, `X-`-Header), z. B. für ElevenLabs per SIP-Trunk
 - [x] Antwort **Custom TwiML**
 - [x] Prüfung von SIP-URI und TwiML beim Aktivieren
 - [ ] Manuell prüfen: SIP-Weiterleitung aus IE1 zu ElevenLabs
+
+## Phase 5 – Datenhygiene und Komfort (0.7.0) ✅
+
+Entscheidung vom 13.12.2026: Als Nächstes kommen Funktionen, die die
+DSGVO-Ausrichtung des Nodes stärken (Speicherbegrenzung nach Art. 5 Abs. 1 lit. e),
+dazu das Call-Status-Event und Nummern-Dropdowns.
+
+**Datenhygiene:**
+- [x] **SMS → Redact**: Nachrichtentext leeren (`POST /Messages/{Sid}.json` mit `Body=""`); der Datensatz bleibt erhalten
+- [x] **Call → Delete**: `DELETE /Calls/{Sid}.json` (nur beendete Anrufe)
+- [x] **Purge** (SMS und Call): alles löschen bzw. schwärzen, was älter als X Tage ist, mit den Filtern von Get Many. Mit einem Schedule Trigger ergibt das eine automatische Löschfrist.
+  - Sicherheitsnetz: Option *Dry Run* (standardmäßig an), die nur auflistet, was betroffen wäre
+  - Entscheidung vom 13.12.2026: Standard bei SMS ist **Redact**, weil es weniger zerstört; *Delete* ist wählbar
+- [x] Laufende Nachrichten und Anrufe werden übersprungen, bereits geschwärzte Nachrichten auch
+- [ ] Manuell in IE1 prüfen: Redact, Delete und Purge (Twilio nennt keine Einschränkung für IE1, bestätigt sie aber auch nicht ausdrücklich)
+
+**Trigger:**
+- [x] Event **Call Status**: nimmt Status Callbacks von Anrufen entgegen (wie *Message Status* ohne Auto-Setup), mit Filter für Statuswerte (`initiated`, `ringing`, `answered`, `completed`, `busy`, `no-answer`, `failed`, `canceled`)
+
+**Komfort:**
+- [x] Nummern als Dropdown für *From* (SMS, Call) als Resource Locator (Liste oder freie Eingabe). Dafür Node-Version 1.1, Version 1 behält das Textfeld. Die Trigger-Nummer hatte schon ein Dropdown.
+- [x] Tests, README, CHANGELOG
+
+**Fertig, wenn:** Redact, Delete und Purge (inkl. Dry Run) in IE1 manuell geprüft sind und bestehende Workflows unverändert laufen.
+
+## Phase 6 – Aufnahmen und Voicemail (0.8.0)
+
+- [ ] Ressource **Recording**: Get, Get Many, Download (Audio als Binary), Delete
+- [ ] Trigger-Antwort **Voicemail**: Ansage, dann `<Record>`; optional als Fallback nach einer erfolglosen Weiterleitung (Dial/SIP)
+- [ ] Trigger-Event **Recording Completed** (Recording Status Callback), optional mit direktem Download der Aufnahme
+- [ ] Vorab prüfen: Speicherort der Aufnahmen in IE1, Transkription in IE1 verfügbar?
+- [ ] Tests, README, CHANGELOG
+
+## Ideen ohne Termin
+
+- **Call → Update**: laufenden Anruf mit neuem TwiML umleiten (Weiterleitung oder Ansage während des Gesprächs)
+- **IVR / Gather**: Tastenwahl oder Spracheingabe; aufwendig, weil mehrere Webhook-Runden pro Anruf nötig sind
+- **Lookup** (Nummernprüfung) und **Verify** (Einmalcodes): erst prüfen, ob Twilio sie in IE1 anbietet
 
 ## Phase 4 – Verifizierung und Verbreitung
 
@@ -128,3 +166,4 @@ Entscheidung vom 12.12.2026: Voice wird gebaut. Laut Twilio-Doku gibt es Voice i
 | 2 | ~~Ressource umbenennen~~ → entschieden: bleibt „SMS“ | Phase 1 |
 | 3 | ~~Status-Callback~~ → entschieden: manuell (b) | Phase 2 |
 | 4 | ~~Voice nötig?~~ → entschieden: ja, gebaut in 0.5.0 | vor Phase 3 |
+| 5 | ~~Purge-Standard bei SMS~~ → entschieden: Redact | Phase 5 |

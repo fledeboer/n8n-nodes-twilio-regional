@@ -28,6 +28,16 @@ export function getSid(
 	return sid;
 }
 
+/**
+ * The sender ("From"). Node version 1 stores it as text, version 1.1 as a
+ * resource locator ({ mode, value }).
+ */
+export function getSender(context: IExecuteFunctions, itemIndex: number): string {
+	const from = context.getNodeParameter('from', itemIndex) as string | IDataObject;
+	const value = typeof from === 'object' && from !== null ? from.value : from;
+	return String(value ?? '').trim();
+}
+
 export interface DateRange {
 	from?: Date;
 	to?: Date;

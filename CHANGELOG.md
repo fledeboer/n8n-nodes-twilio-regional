@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- Neue Operation **SMS → Redact**: leert den Text einer Nachricht bei Twilio, der Rest des Datensatzes bleibt.
+- Neue Operation **Call → Delete**: löscht einen beendeten Anruf aus dem Anrufprotokoll.
+- Neue Operationen **SMS → Purge** und **Call → Purge**: löschen bzw. schwärzen alles, was älter als X Tage ist (optional gefiltert nach From, To und bei SMS nach Direction). *Dry Run* ist standardmäßig an und listet nur auf. Nachrichten und Anrufe, die noch laufen, sowie bereits geschwärzte Nachrichten werden übersprungen. Jedes Ergebnis kommt als eigenes Item mit `result` zurück; ein Fehler stoppt die übrigen nicht.
+- Trigger: neues Ereignis **Call Status** für die Status Callbacks von Anrufen, mit Filter *Options → Statuses*. Funktioniert auch in AU1.
+- *From* bei SMS → Send und Call → Make: Auswahl aus den Nummern des Kontos (nur SMS- bzw. sprachfähige) oder freie Eingabe. Dafür gibt es die Node-Version 1.1; bestehende Nodes (Version 1) behalten das Textfeld und laufen unverändert weiter.
+
 ## 0.6.0
 
 - Trigger, *Incoming Call*: neue Antworten **Connect via SIP** (SIP-URI, optional Benutzername/Passwort und eigene `X-`-Header, z. B. für einen ElevenLabs-Sprachagenten) und **Custom TwiML** (eigenes `<Response>`-Dokument).

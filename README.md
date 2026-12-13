@@ -30,8 +30,8 @@ the data, and your agreements with Twilio still matter.
 | Part | What it does |
 | --- | --- |
 | **Twilio Regional API** credential | Auth Token or API Key, plus the Region |
-| **Twilio Regional** node | Sends SMS, reads and deletes them from the message log; makes, reads and ends calls |
-| **Twilio Regional Trigger** node | Starts a workflow when an SMS or a call arrives at one of your Twilio phone numbers, or a message status changes |
+| **Twilio Regional** node | Sends SMS, reads, redacts and deletes them; makes, reads, ends and deletes calls; purges old SMS and calls |
+| **Twilio Regional Trigger** node | Starts a workflow when an SMS or a call arrives at one of your Twilio phone numbers, or the status of a message or call changes |
 
 ## Installation
 
@@ -64,8 +64,10 @@ for details.
 
 **SMS → Send**
 
-- **From**: a Twilio phone number in E.164 format, an alphanumeric sender ID,
-  or a Messaging Service SID (`MG…`).
+- **From**: pick one of the account's SMS-capable numbers from the list, or
+  enter a phone number in E.164 format, an alphanumeric sender ID or a
+  Messaging Service SID (`MG…`). Nodes added before 0.7.0 (node version 1)
+  keep the plain text field.
 - **To**: the recipient in E.164 format.
 - **Message**: the text, up to 1,600 characters.
 - **Options**
@@ -101,6 +103,23 @@ simplified dates are ISO 8601 in the workflow's time zone, e.g.
 **SMS → Delete**: removes a message from the message log. This cannot be
 undone.
 
+**SMS → Redact**: removes the text of a message at Twilio and keeps the rest
+of the record (numbers, dates, price). This cannot be undone either.
+
+**SMS → Purge**: deletes or redacts every message sent more than **Older Than
+(Days)** days ago, optionally only those **From** or **To** a number or in a
+**Direction**. Run on a schedule, it gives you a fixed retention period for
+message content (GDPR Art. 5(1)(e), storage limitation).
+
+- **Action**: **Redact** (default) or **Delete**.
+- **Dry Run** is on by default: the node only lists what it would change.
+  Turn it off to purge.
+- Messages still on their way (queued, sending, …) are skipped, and so are
+  messages that are already redacted.
+- The node returns one item per message with `result` set to `dryRun`,
+  `redacted`, `deleted` or `failed` (with `error` and `errorCode`). A failure
+  does not stop the other messages.
+
 Messages are stored in the Region that handled them, so Get, Get Many and
 Delete only see messages of the credential's Region.
 
@@ -112,8 +131,9 @@ link to Twilio's error reference.
 
 **Call → Make** starts an outgoing call.
 
-- **From**: a voice-capable Twilio phone number of the credential's Region.
-  Verified caller IDs are not supported in IE1 and AU1.
+- **From**: one of the account's voice-capable numbers from the list, or a
+  number entered in E.164 format. Verified caller IDs are not supported in IE1
+  and AU1.
 - **To**: the number to call, in E.164 format.
 - **Content**: what happens when the call is answered:
   - **Read Text Aloud**: Twilio reads **Text** in the chosen **Language**,
@@ -130,6 +150,14 @@ link to Twilio's error reference.
 times are read in the workflow's time zone and checked to the second.
 
 **Call → Hang Up**: ends a call that is queued, ringing or in progress.
+
+**Call → Delete**: removes an ended call from the call log. This cannot be
+undone.
+
+**Call → Purge**: deletes every ended call that started more than **Older
+Than (Days)** days ago, optionally only those **From** or **To** a number.
+**Dry Run** and the output work like for SMS → Purge. Calls that have not
+ended are skipped.
 
 Get and Get Many return a simplified call (SID, status, direction, numbers,
 duration, price, answered by, start and end time) unless **Simplify** is
@@ -217,6 +245,23 @@ trigger's **Production URL** into one of these:
 Each status change produces one item with Twilio's fields, for example
 `MessageSid`, `MessageStatus`, `To`, `ErrorCode`. **Options → Statuses** limits
 the workflow to some statuses, for example only `failed` and `undelivered`.
+
+### Call Status
+
+Starts the workflow when Twilio reports a status change of a call, for
+example `ringing`, `in-progress` (answered), `completed`, `busy` or
+`no-answer`. Like *Message Status*, it does not change your Twilio account.
+Copy the trigger's **Production URL** into one of these:
+
+- **Status Callback URL** (Call → Make → Options) of the Twilio Regional node,
+  for the calls it makes. **Status Callback Events** there sets which changes
+  Twilio reports; without it, Twilio reports only the end of the call.
+- **Call status changes** of a phone number in the Twilio Console, for the
+  calls to that number.
+
+Each status change produces one item with Twilio's fields, for example
+`CallSid`, `CallStatus`, `CallDuration`, `From`, `To`. **Options → Statuses**
+limits the workflow to some statuses. This event also works with AU1.
 
 ### Signature validation
 

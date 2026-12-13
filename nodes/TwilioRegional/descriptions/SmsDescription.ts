@@ -1,5 +1,7 @@
 import type { INodeProperties } from 'n8n-workflow';
 
+import { purgeFields, senderFields } from './SharedDescription';
+
 const showFor = (operation: string[]) => ({
 	show: {
 		resource: ['sms'],
@@ -38,6 +40,18 @@ export const smsOperations: INodeProperties[] = [
 				action: 'Get many SMS',
 			},
 			{
+				name: 'Purge',
+				value: 'purge',
+				description: 'Delete or redact all SMS older than a given number of days',
+				action: 'Purge old SMS',
+			},
+			{
+				name: 'Redact',
+				value: 'redact',
+				description: 'Remove the text of an SMS and keep the rest of the record',
+				action: 'Redact an SMS',
+			},
+			{
 				name: 'Send',
 				value: 'send',
 				description: 'Send an SMS',
@@ -49,17 +63,15 @@ export const smsOperations: INodeProperties[] = [
 ];
 
 const sendFields: INodeProperties[] = [
-	{
-		displayName: 'From',
-		name: 'from',
-		type: 'string',
-		required: true,
-		default: '',
+	...senderFields({
+		resource: 'sms',
+		operation: 'send',
+		searchListMethod: 'getSmsNumbers',
 		placeholder: '+4915112345678',
-		displayOptions: showFor(['send']),
 		description:
 			'The sender: a Twilio phone number in E.164 format, an alphanumeric sender ID, or a Messaging Service SID (starts with MG)',
-	},
+		manualLabel: 'Number, Sender ID or Service SID',
+	}),
 	{
 		displayName: 'To',
 		name: 'to',
@@ -136,6 +148,78 @@ const deleteFields: INodeProperties[] = [
 	},
 	messageSidField(['delete']),
 ];
+
+const redactFields: INodeProperties[] = [
+	{
+		displayName:
+			'Redacting removes the text of the message at Twilio for good. Numbers, dates and price stay in the message log.',
+		name: 'redactNotice',
+		type: 'notice',
+		default: '',
+		displayOptions: showFor(['redact']),
+	},
+	messageSidField(['redact']),
+];
+
+const smsPurgeFields = purgeFields({
+	resource: 'sms',
+	noun: 'SMS',
+	dateLabel: 'sent',
+	extra: [
+		{
+			displayName: 'Action',
+			name: 'purgeAction',
+			type: 'options',
+			noDataExpression: true,
+			options: [
+				{
+					name: 'Delete',
+					value: 'delete',
+					description: 'Remove the messages from the message log entirely',
+				},
+				{
+					name: 'Redact',
+					value: 'redact',
+					description: 'Remove only the text, keep numbers, dates and price',
+				},
+			],
+			default: 'redact',
+			displayOptions: showFor(['purge']),
+			description: 'What happens to each old message. Messages still on their way are skipped.',
+		},
+	],
+	filters: [
+		{
+			displayName: 'Direction',
+			name: 'direction',
+			type: 'multiOptions',
+			options: [
+				{ name: 'Inbound', value: 'inbound' },
+				{ name: 'Outbound (API)', value: 'outbound-api' },
+				{ name: 'Outbound (Call)', value: 'outbound-call' },
+				{ name: 'Outbound (Reply)', value: 'outbound-reply' },
+			],
+			default: [],
+			description: 'Only messages in these directions',
+		},
+		{
+			displayName: 'From',
+			name: 'from',
+			type: 'string',
+			default: '',
+			placeholder: '+4915112345678',
+			description: 'Only messages sent from this number, sender ID or short code',
+		},
+		{
+			displayName: 'To',
+			name: 'to',
+			type: 'string',
+			default: '',
+			placeholder: '+4915112345678',
+			description: 'Only messages sent to this number',
+		},
+	],
+});
 
 const simplifyField: INodeProperties = {
 	displayName: 'Simplify',
@@ -266,6 +350,8 @@ export const smsFields: INodeProperties[] = [
 	...sendFields,
 	messageSidField(['get']),
 	...deleteFields,
+	...redactFields,
+	...smsPurgeFields,
 	...getAllFields,
 	simplifyField,
 ];

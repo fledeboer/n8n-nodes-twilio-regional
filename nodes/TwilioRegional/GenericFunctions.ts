@@ -6,6 +6,7 @@ import type {
 	IHttpRequestMethods,
 	IHttpRequestOptions,
 	ILoadOptionsFunctions,
+	INodeListSearchResult,
 	IWebhookFunctions,
 } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
@@ -303,7 +304,7 @@ export function getTwilioErrorHint(error: unknown): string | undefined {
  * Keeps `keys` of a Twilio resource. With `timeZone`, the fields in `dateKeys`
  * are given as ISO 8601 in that time zone instead of Twilio's UTC format.
  */
-function pickFields(
+export function pickFields(
 	resource: IDataObject,
 	keys: readonly string[],
 	dateKeys: readonly string[],
@@ -359,4 +360,36 @@ const SIMPLE_CALL_KEYS = [
 /** The fields of a Call resource most workflows need. */
 export function simplifyCall(call: IDataObject, timeZone?: string): IDataObject {
 	return pickFields(call, SIMPLE_CALL_KEYS, ['date_created', 'start_time', 'end_time'], timeZone);
+}
+
+/** "+353861234567 (Support)", or just the number when it has no other name. */
+export function phoneNumberLabel(number: IDataObject): string {
+	const phoneNumber = String(number.phone_number ?? '');
+	const friendlyName = String(number.friendly_name ?? '');
+	return friendlyName && friendlyName !== phoneNumber
+		? `${phoneNumber} (${friendlyName})`
+		: phoneNumber;
+}
+
+/**
+ * The phone numbers of the account that can send SMS or make calls, for a
+ * searchable list. The value is the number itself in E.164 format.
+ */
+export async function searchPhoneNumbers(
+	this: ILoadOptionsFunctions,
+	capability: 'sms' | 'voice',
+	filter?: string,
+): Promise<INodeListSearchResult> {
+	const numbers = await twilioApiRequestAllItems.call(
+		this,
+		'incoming_phone_numbers',
+		'/IncomingPhoneNumbers.json',
+	);
+	const query = (filter ?? '').trim().toLowerCase();
+	const results = numbers
+		.filter((number) => (number.capabilities as IDataObject | undefined)?.[capability] === true)
+		.map((number) => ({ name: phoneNumberLabel(number), value: String(number.phone_number ?? '') }))
+		.filter((entry) => !query || entry.name.toLowerCase().includes(query))
+		.sort((a, b) => a.name.localeCompare(b.name));
+	return { results };
 }

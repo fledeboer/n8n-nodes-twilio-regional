@@ -15,6 +15,7 @@ import {
 	CREDENTIAL_NAME,
 	getSigningToken,
 	isValidTwilioSignature,
+	phoneNumberLabel,
 	twilioApiRequest,
 	twilioApiRequestAllItems,
 } from './GenericFunctions';
@@ -34,7 +35,7 @@ import type { SipOptions } from './TwiML';
 
 export { replyTwiml };
 
-export type TriggerEvent = 'incomingMessage' | 'messageStatus' | 'incomingCall';
+export type TriggerEvent = 'incomingMessage' | 'messageStatus' | 'incomingCall' | 'callStatus';
 export type ReplyMode = 'none' | 'text';
 export type CallResponse = 'hangUp' | 'say' | 'dial' | 'reject' | 'sip' | 'twiml';
 
@@ -49,6 +50,10 @@ const NUMBER_HOOKS = {
 	},
 } as const;
 type NumberHook = keyof typeof NUMBER_HOOKS;
+
+/** Events of the voice product, which Twilio offers in every Region. */
+const isVoiceEvent = (event: TriggerEvent): boolean =>
+	event === 'incomingCall' || event === 'callStatus';
 
 const hookFor = (event: TriggerEvent): NumberHook | undefined =>
 	event === 'incomingMessage' ? 'sms' : event === 'incomingCall' ? 'voice' : undefined;
@@ -144,6 +149,7 @@ function callResponseTwiml(context: IWebhookFunctions): string {
 const showForIncoming = { show: { event: ['incomingMessage'] } };
 const showForStatus = { show: { event: ['messageStatus'] } };
 const showForCall = { show: { event: ['incomingCall'] } };
+const showForCallStatus = { show: { event: ['callStatus'] } };
 const showForCallResponse = (response: CallResponse[]) => ({
 	show: { event: ['incomingCall'], callResponse: response },
 });
@@ -156,9 +162,9 @@ export class TwilioRegionalTrigger implements INodeType {
 		group: ['trigger'],
 		version: 1,
 		subtitle:
-			'={{$parameter["event"] === "messageStatus" ? "On message status" : $parameter["event"] === "incomingCall" ? "On incoming call" : "On new SMS"}}',
+			'={{$parameter["event"] === "messageStatus" ? "On message status" : $parameter["event"] === "incomingCall" ? "On incoming call" : $parameter["event"] === "callStatus" ? "On call status" : "On new SMS"}}',
 		description:
-			'Starts the workflow when an SMS or a call arrives at a Twilio phone number, or the delivery status of a message changes, in the Region of your choice',
+			'Starts the workflow when an SMS or a call arrives at a Twilio phone number, or the status of a message or call changes, in the Region of your choice',
 		defaults: {
 			name: 'Twilio Regional Trigger',
 		},
@@ -185,6 +191,12 @@ export class TwilioRegionalTrigger implements INodeType {
 				type: 'options',
 				noDataExpression: true,
 				options: [
+					{
+						name: 'Call Status',
+						value: 'callStatus',
+						description:
+							'The status of a call changes (ringing, answered, completed, busy, no answer, …), also in AU1',
+					},
 					{
 						name: 'Incoming SMS',
 						value: 'incomingMessage',
@@ -219,6 +231,14 @@ export class TwilioRegionalTrigger implements INodeType {
 				type: 'notice',
 				default: '',
 				displayOptions: showForStatus,
+			},
+			{
+				displayName:
+					'Copy the Production URL of this trigger into "Status Callback URL" of the Twilio Regional node (Call → Make → Options), or into "Call status changes" of a phone number in the Twilio Console. Twilio then reports the status changes of those calls here. Nothing is changed in your Twilio account.',
+				name: 'callStatusNotice',
+				type: 'notice',
+				default: '',
+				displayOptions: showForCallStatus,
 			},
 			{
 				displayName: 'Phone Number Name or ID',
@@ -499,6 +519,35 @@ export class TwilioRegionalTrigger implements INodeType {
 				],
 			},
 			{
+				displayName: 'Options',
+				name: 'callStatusOptions',
+				type: 'collection',
+				placeholder: 'Add option',
+				default: {},
+				displayOptions: showForCallStatus,
+				options: [
+					{
+						displayName: 'Statuses',
+						name: 'statuses',
+						type: 'multiOptions',
+						options: [
+							{ name: 'Busy', value: 'busy' },
+							{ name: 'Canceled', value: 'canceled' },
+							{ name: 'Completed', value: 'completed' },
+							{ name: 'Failed', value: 'failed' },
+							{ name: 'In Progress (Answered)', value: 'in-progress' },
+							{ name: 'Initiated', value: 'initiated' },
+							{ name: 'No Answer', value: 'no-answer' },
+							{ name: 'Queued', value: 'queued' },
+							{ name: 'Ringing', value: 'ringing' },
+						],
+						default: [],
+						description:
+							'Only start the workflow for these statuses. Without this option, every status change starts it. Which changes Twilio reports is set with "Status Callback Events" in Call → Make.',
+					},
+				],
+			},
+			{
 				displayName: 'Validate Twilio Signature',
 				name: 'validateSignature',
 				type: 'boolean',
@@ -519,17 +568,7 @@ export class TwilioRegionalTrigger implements INodeType {
 					'/IncomingPhoneNumbers.json',
 				);
 				return numbers
-					.map((number) => {
-						const phoneNumber = String(number.phone_number ?? '');
-						const friendlyName = String(number.friendly_name ?? '');
-						return {
-							name:
-								friendlyName && friendlyName !== phoneNumber
-									? `${phoneNumber} (${friendlyName})`
-									: phoneNumber,
-							value: String(number.sid),
-						};
-					})
+					.map((number) => ({ name: phoneNumberLabel(number), value: String(number.sid) }))
 					.sort((a, b) => a.name.localeCompare(b.name));
 			},
 		},
@@ -562,7 +601,7 @@ export class TwilioRegionalTrigger implements INodeType {
 			async create(this: IHookFunctions): Promise<boolean> {
 				const event = getEvent(this);
 				// Voice is offered in every Region, SMS is not.
-				if (event !== 'incomingCall') await assertMessagingRegion.call(this);
+				if (!isVoiceEvent(event)) await assertMessagingRegion.call(this);
 				if (event === 'incomingCall') checkCallResponse(this);
 				const hook = hookFor(event);
 				if (!hook) return true;
@@ -689,13 +728,18 @@ export class TwilioRegionalTrigger implements INodeType {
 			}
 		}
 
-		if (getEvent(this) === 'messageStatus') {
+		const event = getEvent(this);
+		if (event === 'messageStatus' || event === 'callStatus') {
 			// Twilio only needs a 2xx answer to a status callback.
 			response.status(200).type('text/xml').send(EMPTY_TWIML);
 
-			const statusOptions = this.getNodeParameter('statusOptions', {}) as IDataObject;
+			const isCall = event === 'callStatus';
+			const statusOptions = this.getNodeParameter(
+				isCall ? 'callStatusOptions' : 'statusOptions',
+				{},
+			) as IDataObject;
 			const statuses = (statusOptions.statuses as string[] | undefined) ?? [];
-			const status = String((body as IDataObject).MessageStatus ?? '');
+			const status = String((body as IDataObject)[isCall ? 'CallStatus' : 'MessageStatus'] ?? '');
 			if (statuses.length > 0 && !statuses.includes(status)) {
 				return { noWebhookResponse: true };
 			}
@@ -707,7 +751,7 @@ export class TwilioRegionalTrigger implements INodeType {
 
 		// 0.4.0 offered 'responseNode', which n8n's Respond to Webhook node rejects
 		// for community triggers. Any value other than 'text' sends no reply.
-		if (getEvent(this) === 'incomingCall') {
+		if (event === 'incomingCall') {
 			response.status(200).type('text/xml').send(callResponseTwiml(this));
 			return {
 				noWebhookResponse: true,

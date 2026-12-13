@@ -1,5 +1,7 @@
 import type { INodeProperties } from 'n8n-workflow';
 
+import { purgeFields, senderFields } from './SharedDescription';
+
 const showFor = (operation: string[], extra: Record<string, unknown[]> = {}) => ({
 	show: {
 		resource: ['call'],
@@ -36,6 +38,12 @@ export const callOperations: INodeProperties[] = [
 		},
 		options: [
 			{
+				name: 'Delete',
+				value: 'delete',
+				description: 'Delete an ended call from the call log',
+				action: 'Delete a call',
+			},
+			{
 				name: 'Get',
 				value: 'get',
 				description: 'Get a call',
@@ -59,23 +67,27 @@ export const callOperations: INodeProperties[] = [
 				description: 'Start an outgoing call',
 				action: 'Make a call',
 			},
+			{
+				name: 'Purge',
+				value: 'purge',
+				description: 'Delete all ended calls older than a given number of days',
+				action: 'Purge old calls',
+			},
 		],
 		default: 'make',
 	},
 ];
 
 const makeFields: INodeProperties[] = [
-	{
-		displayName: 'From',
-		name: 'from',
-		type: 'string',
-		required: true,
-		default: '',
+	...senderFields({
+		resource: 'call',
+		operation: 'make',
+		searchListMethod: 'getVoiceNumbers',
 		placeholder: '+353861234567',
-		displayOptions: showFor(['make']),
 		description:
 			'A voice-capable Twilio phone number of this Region in E.164 format. Verified caller IDs are not supported in IE1 and AU1.',
-	},
+		manualLabel: 'Number',
+	}),
 	{
 		displayName: 'To',
 		name: 'to',
@@ -372,8 +384,46 @@ const getAllFields: INodeProperties[] = [
 	},
 ];
 
+const deleteFields: INodeProperties[] = [
+	{
+		displayName:
+			'Deleting removes the call from the Twilio call log for good. It cannot be undone. Twilio only deletes calls that have ended.',
+		name: 'deleteNotice',
+		type: 'notice',
+		default: '',
+		displayOptions: showFor(['delete']),
+	},
+	callSidField(['delete']),
+];
+
+const callPurgeFields = purgeFields({
+	resource: 'call',
+	noun: 'call',
+	dateLabel: 'started',
+	filters: [
+		{
+			displayName: 'From',
+			name: 'from',
+			type: 'string',
+			default: '',
+			placeholder: '+353861234567',
+			description: 'Only calls from this number',
+		},
+		{
+			displayName: 'To',
+			name: 'to',
+			type: 'string',
+			default: '',
+			placeholder: '+4915112345678',
+			description: 'Only calls to this number',
+		},
+	],
+});
+
 export const callFields: INodeProperties[] = [
 	...makeFields,
 	callSidField(['get', 'hangUp']),
+	...deleteFields,
+	...callPurgeFields,
 	...getAllFields,
 ];

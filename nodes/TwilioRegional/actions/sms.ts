@@ -1,8 +1,9 @@
 import type { IDataObject, IExecuteFunctions } from 'n8n-workflow';
 
 import { simplifyMessage, twilioApiRequest } from '../GenericFunctions';
+import { purge } from './purge';
 import type { Operation } from './utils';
-import { getDateRange, getSid, listResources, readDateRange } from './utils';
+import { getDateRange, getSender, getSid, listResources, readDateRange } from './utils';
 
 const MESSAGING_SERVICE_SID = /^MG[0-9a-fA-F]{32}$/;
 const MESSAGE_SID = /^(SM|MM)[0-9a-fA-F]{32}$/;
@@ -11,7 +12,7 @@ const getMessageSid = (context: IExecuteFunctions, i: number) =>
 	getSid(context, i, 'messageSid', 'Message SID', MESSAGE_SID, 'SM or MM');
 
 async function send(this: IExecuteFunctions, i: number): Promise<IDataObject> {
-	const from = (this.getNodeParameter('from', i) as string).trim();
+	const from = getSender(this, i);
 	const to = (this.getNodeParameter('to', i) as string).trim();
 	const message = this.getNodeParameter('message', i) as string;
 	const options = this.getNodeParameter('options', i, {}) as IDataObject;
@@ -86,9 +87,59 @@ async function remove(this: IExecuteFunctions, i: number): Promise<IDataObject> 
 	return { sid, deleted: true };
 }
 
+/** Clears the text of a message. Twilio keeps the rest of the record. */
+async function redact(this: IExecuteFunctions, i: number): Promise<IDataObject> {
+	const sid = getMessageSid(this, i);
+	return await twilioApiRequest.call(this, 'POST', `/Messages/${sid}.json`, { Body: '' });
+}
+
+/** Statuses a message no longer leaves. Twilio refuses to change messages still on their way. */
+const FINAL_MESSAGE_STATUSES = [
+	'canceled',
+	'delivered',
+	'failed',
+	'partially_delivered',
+	'read',
+	'received',
+	'sent',
+	'undelivered',
+];
+
+async function purgeMessages(this: IExecuteFunctions, i: number): Promise<IDataObject[]> {
+	const action = this.getNodeParameter('purgeAction', i, 'redact') as 'delete' | 'redact';
+	const filters = this.getNodeParameter('purgeFilters', i, {}) as IDataObject;
+
+	const qs: IDataObject = {};
+	if (filters.to) qs.To = String(filters.to).trim();
+	if (filters.from) qs.From = String(filters.from).trim();
+	const directions = (filters.direction as string[] | undefined) ?? [];
+
+	return await purge.call(this, i, {
+		propertyName: 'messages',
+		endpoint: '/Messages.json',
+		qs,
+		dateParameter: 'DateSent',
+		dateField: 'date_sent',
+		keep: (message) =>
+			FINAL_MESSAGE_STATUSES.includes(String(message.status)) &&
+			(directions.length === 0 || directions.includes(String(message.direction))) &&
+			// Already redacted messages are left alone.
+			(action === 'delete' || String(message.body ?? '') !== ''),
+		summaryKeys: ['sid', 'date_sent', 'direction', 'from', 'to', 'status'],
+		apply: async (message) => {
+			const path = `/Messages/${String(message.sid)}.json`;
+			if (action === 'delete') await twilioApiRequest.call(this, 'DELETE', path);
+			else await twilioApiRequest.call(this, 'POST', path, { Body: '' });
+		},
+		result: action === 'delete' ? 'deleted' : 'redacted',
+	});
+}
+
 export const smsOperations: Record<string, Operation> = {
 	send,
 	get,
 	getAll,
 	delete: remove,
+	redact,
+	purge: purgeMessages,
 };

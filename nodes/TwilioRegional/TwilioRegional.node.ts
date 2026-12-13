@@ -1,6 +1,8 @@
 import type {
 	IExecuteFunctions,
+	ILoadOptionsFunctions,
 	INodeExecutionData,
+	INodeListSearchResult,
 	INodeType,
 	INodeTypeDescription,
 	JsonObject,
@@ -12,7 +14,13 @@ import { smsOperations as smsActions } from './actions/sms';
 import type { Operation } from './actions/utils';
 import { callFields, callOperations } from './descriptions/CallDescription';
 import { smsFields, smsOperations } from './descriptions/SmsDescription';
-import { assertMessagingRegion, CREDENTIAL_NAME, getTwilioErrorHint } from './GenericFunctions';
+import { SENDER_LIST_VERSION } from './descriptions/SharedDescription';
+import {
+	assertMessagingRegion,
+	CREDENTIAL_NAME,
+	getTwilioErrorHint,
+	searchPhoneNumbers,
+} from './GenericFunctions';
 
 const OPERATIONS: Record<string, Record<string, Operation>> = {
 	sms: smsActions,
@@ -25,7 +33,7 @@ export class TwilioRegional implements INodeType {
 		name: 'twilioRegional',
 		icon: { light: 'file:twilioRegional.svg', dark: 'file:twilioRegional.dark.svg' },
 		group: ['output'],
-		version: 1,
+		version: [1, SENDER_LIST_VERSION],
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
 		description:
 			'Send SMS and make calls through Twilio in the Region of your choice (US1, IE1, AU1 for calls)',
@@ -64,6 +72,23 @@ export class TwilioRegional implements INodeType {
 			...callOperations,
 			...callFields,
 		],
+	};
+
+	methods = {
+		listSearch: {
+			async getSmsNumbers(
+				this: ILoadOptionsFunctions,
+				filter?: string,
+			): Promise<INodeListSearchResult> {
+				return await searchPhoneNumbers.call(this, 'sms', filter);
+			},
+			async getVoiceNumbers(
+				this: ILoadOptionsFunctions,
+				filter?: string,
+			): Promise<INodeListSearchResult> {
+				return await searchPhoneNumbers.call(this, 'voice', filter);
+			},
+		},
 	};
 
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {

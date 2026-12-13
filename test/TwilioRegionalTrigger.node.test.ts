@@ -368,3 +368,43 @@ describe('replyTwiml', () => {
 		);
 	});
 });
+
+describe('call status', () => {
+	const callStatus = {
+		CallSid: 'CA0123456789abcdef0123456789abcdef',
+		CallStatus: 'no-answer',
+		From: '+353861234567',
+		To: '+4915112345678',
+	};
+
+	it('starts the workflow for a call status and answers with empty TwiML', async () => {
+		const { context, send } = webhookContext({ event: 'callStatus' }, callStatus, sign(callStatus));
+
+		const result = await new TwilioRegionalTrigger().webhook.call(context);
+
+		expect(send).toHaveBeenCalledWith(EMPTY_TWIML);
+		expect(result).toEqual({ noWebhookResponse: true, workflowData: [[{ json: callStatus }]] });
+	});
+
+	it('skips statuses that are not selected', async () => {
+		const params = { event: 'callStatus', callStatusOptions: { statuses: ['completed'] } };
+		const { context } = webhookContext(params, callStatus, sign(callStatus));
+
+		const result = await new TwilioRegionalTrigger().webhook.call(context);
+
+		expect(result).toEqual({ noWebhookResponse: true });
+	});
+
+	it('registers nothing and works in AU1', async () => {
+		const hooks = new TwilioRegionalTrigger().webhookMethods.default;
+		const { context, httpRequestWithAuthentication } = hookContext(
+			{ event: 'callStatus' },
+			{},
+			'au1',
+		);
+
+		expect(await hooks.create.call(context)).toBe(true);
+		expect(await hooks.checkExists.call(context)).toBe(true);
+		expect(httpRequestWithAuthentication).not.toHaveBeenCalled();
+	});
+});
