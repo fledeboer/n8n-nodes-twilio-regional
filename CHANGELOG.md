@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Documentation: the changelog is now in English, as required for verified n8n community nodes.
+- Documentation: the changelog and the roadmap are now in English, as required for verified n8n community nodes.
 - README: new section **Example workflows** with two importable workflows in `examples/`: an SMS auto-reply (`sms-auto-reply.json`) and a nightly purge that redacts SMS older than 30 days (`sms-retention-purge.json`, Dry Run on).
 
 ## 0.7.0
